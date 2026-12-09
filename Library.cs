@@ -15,7 +15,11 @@ public class NoteRow {
     public string Title { get; set; }
     public string Preview { get; set; }
     public DateTime Modified { get; set; }
-    public DateTime Day { get { return Modified.Date; } }
+    public bool Pinned { get; set; }
+    public bool PinAtTop { get { return Pinned && !Deleted; } }
+    public bool Deleted { get; set; }
+    public string Content { get; set; }
+    public string Section { get { return Pinned && !Deleted ? "Pinned" : Modified.ToLongDateString(); } }
 }
 
 partial class CornerNote {
@@ -36,12 +40,16 @@ partial class CornerNote {
                 rows.Add(Describe(entry));
         }
         if (File.Exists(file) || rows.Count == 0) rows.Add(Describe(file));
-        var view = new ListCollectionView(rows);
+        view = new ListCollectionView(rows);
+        search = Part<TextBox>("search");
+        view.Filter = Matches;
+        view.SortDescriptions.Add(new SortDescription("PinAtTop",ListSortDirection.Descending));
         view.SortDescriptions.Add(new SortDescription("Modified",ListSortDirection.Descending));
-        view.GroupDescriptions.Add(new PropertyGroupDescription("Day"));
+        view.GroupDescriptions.Add(new PropertyGroupDescription("Section"));
         notes.ItemsSource = view;
         notes.SelectedIndex = 0;
-        LoadNote((NoteRow)notes.SelectedItem);
+        SelectResult();
+        search.TextChanged += delegate { if (Flush()) RefreshResults(); };
         notes.SelectionChanged += delegate {
             var next = notes.SelectedItem as NoteRow;
             if (loading || next == null || next == current) return;
@@ -53,13 +61,15 @@ partial class CornerNote {
         Part<Button>("expandSide").Click += delegate { Sidebar(true); };
     }
     static NoteRow Describe(string file) {
-        var row = new NoteRow { FilePath = file, Modified = DateTime.Now, Title = "New Note", Preview = "" };
+        var row = new NoteRow { FilePath = file, Modified = DateTime.Now, Title = "New Note", Preview = "", Content = "" };
         if (!File.Exists(file)) return row;
         using (var reader = File.OpenText(file)) {
             string name = reader.ReadLine();
             if (!string.IsNullOrWhiteSpace(name)) row.Title = name;
             row.Modified = File.GetLastWriteTime(file);
-            row.Preview = row.Modified.ToShortTimeString() + "   " + (reader.ReadLine() ?? "");
+            row.Content = reader.ReadToEnd();
+            row.Pinned = File.Exists(file+".pinned"); row.Deleted = File.Exists(file+".deleted");
+            row.Preview = Preview(row);
         }
         return row;
     }
@@ -71,28 +81,39 @@ partial class CornerNote {
         loading = true;
         try {
             save.Stop(); current = row; path = row.FilePath;
-            title.Text = name; body.Text = content; dirty = false; saveBlocked = false;
+            title.Text = name; LoadBody(content); title.IsReadOnly = body.IsReadOnly = row.Deleted; dirty = false; saveBlocked = false;
             SetStamp(row.Modified); UpdateHints();
         } finally { loading = false; }
     }
     void NewNote() {
         if (!Flush()) return;
-        if (title.Text.Length == 0 && body.Text.Length == 0) { title.Focus(); return; }
+        trash = false; search.Clear(); RefreshResults();
+        if (current != null && title.Text.Length == 0 && BodyText.Length == 0) { title.Focus(); return; }
         var row = Describe(Path.Combine(library,Guid.NewGuid().ToString("N")+".txt"));
         rows.Add(row); notes.SelectedItem = row; notes.ScrollIntoView(row); title.Focus();
     }
     void UpdateCurrentRow() {
         current.Modified = DateTime.Now;
         current.Title = string.IsNullOrWhiteSpace(title.Text) ? "New Note" : title.Text;
-        using (var reader = new StringReader(body.Text))
-            current.Preview = current.Modified.ToShortTimeString() + "   " + (reader.ReadLine() ?? "");
+        current.Content = BodyText; current.Preview = Preview(current);
         loading = true;
         var selected = notes.SelectedItem;
         try { ((ListCollectionView)notes.ItemsSource).Refresh(); notes.SelectedItem = selected; } finally { loading = false; }
+        if (notes.SelectedItem == null) SelectResult();
     }
     void Sidebar(bool visible) {
-        Part<ColumnDefinition>("sideColumn").Width = new GridLength(visible ? 286 : 0);
-        Part<Border>("sidebar").Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        var side = Part<Border>("sidebar");
+        double from = side.Width;
+        double to = visible ? 252 : 0;
+        side.BeginAnimation(FrameworkElement.WidthProperty,null);
+        side.Width = to;
+        if (SystemParameters.ClientAreaAnimation && Math.Abs(from-to) > 0.1) {
+            var slide = new System.Windows.Media.Animation.DoubleAnimation(from,to,TimeSpan.FromMilliseconds(160));
+            slide.EasingFunction = new System.Windows.Media.Animation.CubicEase {
+                EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            slide.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
+            side.BeginAnimation(FrameworkElement.WidthProperty,slide);
+        }
         Part<Button>("expandSide").Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
     }
 }

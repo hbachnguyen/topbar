@@ -5,6 +5,33 @@
         WindowStartupLocation="Manual" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True">
   <Window.Resources>
+    <Style x:Key="noteMenu" TargetType="ContextMenu">
+      <Setter Property="HasDropShadow" Value="False"/><Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+        <Border CornerRadius="9" Padding="5" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="{DynamicResource Edge}">
+          <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/></ScrollViewer>
+        </Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="actionRow" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+        <Grid><Border x:Name="highlight" CornerRadius="5" Background="Transparent" Padding="11,7">
+          <Grid MinWidth="185"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+          <TextBlock Grid.Column="1" x:Name="trailing" Margin="16,0,0,0" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Muted}"/>
+          </Grid></Border>
+          <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent}}">
+            <Border Padding="5" CornerRadius="8" Background="{DynamicResource Chrome}" BorderThickness="1" BorderBrush="{DynamicResource Edge}"><ItemsPresenter/></Border>
+          </Popup>
+        </Grid>
+        <ControlTemplate.Triggers>
+        <Trigger Property="HasItems" Value="True"><Setter TargetName="trailing" Property="Text" Value="›"/></Trigger>
+        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="highlight" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="highlight" Property="Opacity" Value=".45"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -31,10 +58,10 @@
     </Style>
       <Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="4"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="row" Padding="{TemplateBinding Padding}" CornerRadius="6" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource RowSelection}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
-  <Grid Margin="5">
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="sideColumn" Width="286"/><ColumnDefinition Width="*" MinWidth="250"/></Grid.ColumnDefinitions>
-    <Border x:Name="sidebar" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
-      <DockPanel>
+  <Grid><Grid x:Name="noteSurface" Margin="5">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="250"/></Grid.ColumnDefinitions>
+    <Border x:Name="sidebar" Width="252" ClipToBounds="True" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
+      <DockPanel Width="250" HorizontalAlignment="Right">
         <Grid DockPanel.Dock="Top" Height="52" Margin="12,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="dismiss" MinWidth="19" ToolTip="Hide note (Esc)" AutomationProperties.Name="Hide note"><Ellipse Width="12" Height="12" Fill="#FF6058"/></Button>
             <Button x:Name="minimize" MinWidth="19" ToolTip="Minimize" AutomationProperties.Name="Minimize"><Ellipse Width="12" Height="12" Fill="#FFBE2F"/></Button>
@@ -42,10 +69,18 @@
           
           <Button x:Name="collapseSide" FontSize="18" ToolTip="Hide sidebar" AutomationProperties.Name="Hide sidebar"><Path Data="M2,2 H19 Q21,2 21,4 V15 Q21,17 19,17 H2 Q1,17 1,15 V4 Q1,2 2,2 Z M8,2 V17 M3,6 H6 M3,9 H6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Width="20" Height="15" Stretch="Uniform"/></Button>
         </StackPanel><Button x:Name="compose" HorizontalAlignment="Right" ToolTip="New note (Ctrl+N)" AutomationProperties.Name="New note"><Path Data="M13,3 H4 Q2,3 2,5 V16 Q2,18 4,18 H15 Q17,18 17,16 V10 M7,13 L8,9 16,1 19,4 11,12 Z" Stroke="{DynamicResource Ink}" StrokeThickness="1.4" StrokeLineJoin="Round"/></Button></Grid>
+        <Border DockPanel.Dock="Top" Margin="12,0,12,5" Padding="8,5" CornerRadius="7" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Chrome}">
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Path Data="M9,3 A5,5 0 1 1 8.99,3 M12.5,11.5 L17,16" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" x:Name="searchHint" Text="Search notes" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+            <TextBox Grid.Column="1" x:Name="search" AutomationProperties.Name="Search notes"/>
+          </Grid>
+        </Border>
+        <TextBlock DockPanel.Dock="Top" x:Name="listStatus" Visibility="Collapsed" Margin="16,8" Foreground="{DynamicResource Muted}"/>
         <ListBox x:Name="notes" AutomationProperties.Name="Notes" Background="Transparent" BorderThickness="0" Margin="7,0" Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.GroupStyle>
             <GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
-              <TextBlock Text="{Binding Name, StringFormat={}{0:D}}" Foreground="{DynamicResource Ink}"
+              <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Ink}"
                          FontSize="13" FontWeight="SemiBold" Margin="11,14,8,5"/>
             </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle>
           </ListBox.GroupStyle>
@@ -75,8 +110,8 @@
       </Grid>
       <Grid Grid.Row="3" Margin="25,0,21,23">
         <TextBlock x:Name="bodyHint" Text="Start writing…" FontSize="15" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
-        <TextBox x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+        <RichTextBox x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="#D9A22E" BorderThickness="0" Padding="0" VerticalScrollBarVisibility="Auto"><FlowDocument PagePadding="0"><FlowDocument.Resources><Style TargetType="Paragraph"><Setter Property="Margin" Value="0"/></Style></FlowDocument.Resources><Paragraph/></FlowDocument></RichTextBox>
       </Grid>
     </Grid>
   </Border>
-</Grid></Window>
+</Grid></Grid></Window>

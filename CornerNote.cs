@@ -22,6 +22,9 @@ partial class CornerNote {
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr hwnd, out RectPixels rect);
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32")] static extern bool BringWindowToTop(IntPtr hwnd);
+    [DllImport("user32")] static extern IntPtr SetFocus(IntPtr hwnd);
+    [DllImport("user32")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
     [DllImport("user32",EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd,int index);
     [DllImport("user32",EntryPoint="SetWindowLongW")] static extern int SetWindowLong(IntPtr hwnd,int index,int value);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr pid);
@@ -31,7 +34,8 @@ partial class CornerNote {
     readonly DispatcherTimer themeTimer = new DispatcherTimer();
     bool? lightTheme;
     readonly Window window;
-    readonly TextBox title, body;
+    readonly TextBox title;
+    readonly RichTextBox body;
     readonly TextBlock stamp;
     readonly DispatcherTimer poll = new DispatcherTimer(), save = new DispatcherTimer();
     readonly Stopwatch dwell = new Stopwatch();
@@ -57,7 +61,7 @@ partial class CornerNote {
         path = file;
         using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("CornerNote.xaml"))
             window = (Window)XamlReader.Load(s);
-        title = Part<TextBox>("titleBox"); body = Part<TextBox>("bodyBox"); stamp = Part<TextBlock>("stamp");
+        title = Part<TextBox>("titleBox"); body = Part<RichTextBox>("bodyBox"); stamp = Part<TextBlock>("stamp");
         RefreshTheme();
         window.SourceInitialized += delegate {
             var h = new WindowInteropHelper(window).Handle;
@@ -67,6 +71,7 @@ partial class CornerNote {
         themeTimer.Tick += delegate { if (window.IsVisible) RefreshTheme(); };
         themeTimer.Start();
         InitializeLibrary(file);
+        body.LayoutUpdated += AlignBodyHint;
         title.TextChanged += Changed; body.TextChanged += Changed;
         save.Interval = TimeSpan.FromMilliseconds(450);
         save.Tick += delegate { save.Stop(); Flush(); };
@@ -87,39 +92,22 @@ partial class CornerNote {
         Part<Button>("minimize").Click += delegate { HideNote(); };
         Part<Button>("zoom").Click += delegate {
             var monitor = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle);
-            var scale = PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice;
             expanded = !expanded;
-            window.Width = expanded ? monitor.WorkingArea.Width / scale.M11 * .95 : 1000;
-            window.Height = expanded ? monitor.WorkingArea.Height / scale.M22 * .95 : 650;
             Open(monitor);
         };
-        var sizes = new ContextMenu();
-        foreach (int size in new int[] { 13, 15, 18, 22 }) {
-            var item = new MenuItem { Header = size + " px" };
-            item.Click += delegate { body.FontSize = size; Part<TextBlock>("bodyHint").FontSize = size; body.Focus(); };
-            sizes.Items.Add(item);
-        }
-        Part<Button>("typeSize").Click += delegate { ShowMenu(sizes,Part<Button>("typeSize")); };
-        Part<Button>("check").Click += delegate {
-            int caret = body.CaretIndex;
-            int start = caret == 0 ? 0 : body.Text.LastIndexOf('\n',caret-1)+1;
-            string rest = body.Text.Substring(start);
-            bool todo = rest.StartsWith("☐ "), done = rest.StartsWith("☑ ");
-            body.Select(start, todo || done ? 2 : 0);
-            body.SelectedText = todo ? "☑ " : "☐ ";
-            body.CaretIndex = Math.Max(start+2,caret+(todo || done ? 0 : 2)); body.Focus();
-        };
+        TrackOutsideClicks();
+        SetupFormatting();
         var menu = new ContextMenu();
+        SetupNoteMenu(menu);
         var exit = new MenuItem { Header = "Quit CornerNote" };
         exit.Click += delegate { if (Flush()) { quitting = true; window.Close(); } };
         menu.Items.Add(exit);
         var more = Part<Button>("more");
         more.Click += delegate { ShowMenu(menu,more); };
-        Part<Border>("header").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
-            if (e.ButtonState == MouseButtonState.Pressed) window.DragMove();
-        };
+        EnableSurfaceDrag();
         window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
-            if (e.Key == Key.Escape) { e.Handled = true; HideNote(); }
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Sidebar(true); search.Focus(); search.SelectAll(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; HideNote(); }
             else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; NewNote(); }
             else if (e.Key == Key.Enter && title.IsKeyboardFocused) { e.Handled = true; body.Focus(); }
             else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Flush(); }
@@ -132,6 +120,10 @@ partial class CornerNote {
             Application.Current.SessionEnding += delegate(object sender, SessionEndingCancelEventArgs e) { quitting = Flush(); e.Cancel = !quitting; };
     }
     void ShowMenu(ContextMenu menu, Button button) {
+        foreach (string key in new[]{"Chrome","Ink","Edge","Muted","Hover"}) menu.Resources[key]=window.Resources[key];
+        menu.Style=(Style)window.Resources["noteMenu"];
+        menu.Resources[typeof(MenuItem)]=window.Resources["actionRow"];
+        menu.VerticalOffset=4;
         menu.Background = (Brush)window.Resources["Chrome"];
         menu.Foreground = (Brush)window.Resources["Ink"];
         menu.PlacementTarget = button; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
@@ -150,7 +142,7 @@ partial class CornerNote {
         PaletteBrush("Ink",light ? "#29282B" : "#F2F0F3");
         PaletteBrush("Muted",light ? "#777479" : "#AAA7AE");
         PaletteBrush("Hover",light ? "#DDD9DF" : "#49464C");
-        PaletteBrush("Glass",light ? "#C9F2F1F3" : "#BF242428");
+        PaletteBrush("Glass",light ? "#EEF2F1F3" : "#EB242428");
         PaletteBrush("RowSelection",light ? "#DFDEE1" : "#47464B");
     }
     void PaletteBrush(string key,string hex) {
@@ -165,7 +157,7 @@ partial class CornerNote {
     void SetStamp(DateTime time) { stamp.Text = time.ToString("MMMM d, yyyy") + "  ·  " + time.ToShortTimeString(); }
     void UpdateHints() {
         Part<TextBlock>("titleHint").Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Part<TextBlock>("bodyHint").Visibility = body.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+        Part<TextBlock>("bodyHint").Visibility = BodyText.Length == 0 ? Visibility.Visible : Visibility.Hidden;
     }
     void Changed(object sender, TextChangedEventArgs e) {
         if (loading) return;
@@ -176,7 +168,8 @@ partial class CornerNote {
         string temp = path + ".tmp";
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(temp,title.Text + Environment.NewLine + body.Text,new UTF8Encoding(false));
+            File.WriteAllText(temp,title.Text + Environment.NewLine + BodyText,new UTF8Encoding(false));
+            StoreFormatting();
             if (File.Exists(path)) File.Replace(temp,path,null);
             else File.Move(temp,path);
             dirty = false;
@@ -198,30 +191,46 @@ partial class CornerNote {
         }
         if (cornerMonitor != monitor.DeviceName) { dwell.Reset(); latched = false; cornerMonitor = monitor.DeviceName; }
         if (!dwell.IsRunning) dwell.Start();
-        if (!latched && dwell.ElapsedMilliseconds >= 250) { latched = true; Open(monitor); }
+        if (!latched && dwell.ElapsedMilliseconds >= 180) { latched = true; Open(monitor); }
     }
     void Open(Forms.Screen monitor) {
-        var area = monitor.WorkingArea;
+        bool reveal = !window.IsVisible || motionClosing;
         IntPtr handle = new WindowInteropHelper(window).EnsureHandle();
         RefreshTheme();
-        window.WindowState = WindowState.Normal;
-        if (Forms.Screen.FromHandle(handle).DeviceName != monitor.DeviceName)
-            SetWindowPos(handle,IntPtr.Zero,area.Left,area.Top,0,0,0x15);
-        RectPixels rect;
-        GetWindowRect(handle,out rect);
-        int width = Math.Min(rect.Right-rect.Left,area.Width);
-        int height = Math.Min(rect.Bottom-rect.Top,area.Height);
-        SetWindowPos(handle,IntPtr.Zero,area.Left+(area.Width-width)/2,area.Top+(area.Height-height)/2,width,height,0x14);
+        IntPtr previous = GetForegroundWindow();
+        PositionSurface(monitor);
+        if (reveal) AnimateWindow(true,monitor);
+        else if (!animating) SetPose(1,1,restX,restY);
         window.Show();
-        if (!window.Activate()) {
+        if (GetForegroundWindow() != handle) {
             uint foreground = GetWindowThreadProcessId(GetForegroundWindow(),IntPtr.Zero);
-            uint current = GetCurrentThreadId();
-            bool attached = foreground != 0 && current != foreground && AttachThreadInput(current,foreground,true);
-            try { SetForegroundWindow(handle); window.Activate(); }
-            finally { if (attached) AttachThreadInput(current,foreground,false); }
+            uint callingThread = GetCurrentThreadId();
+            bool attached = foreground != 0 && callingThread != foreground && AttachThreadInput(callingThread,foreground,true);
+            try {
+                BringWindowToTop(handle);
+                SetForegroundWindow(handle);
+                window.Activate();
+                if (GetForegroundWindow() == handle) SetFocus(handle);
+            }
+            finally { if (attached) AttachThreadInput(callingThread,foreground,false); }
         }
-        var field = title.Text.Length == 0 && body.Text.Length == 0 ? title : body;
+        // Windows can reject activation by a background process even after the input
+        // queues are joined. Release the foreground lock only for the corner gesture.
+        if (previous != IntPtr.Zero && GetForegroundWindow() == previous && previous != handle &&
+            Keyboard.Modifiers == ModifierKeys.None && Forms.Control.MouseButtons == Forms.MouseButtons.None) {
+            keybd_event(0x12,0,0,UIntPtr.Zero);
+            keybd_event(0x12,0,2,UIntPtr.Zero);
+            SetForegroundWindow(handle);
+            window.Activate();
+        }
+        Control field = current == null || trash ? (Control)search :
+            title.Text.Length == 0 && BodyText.Length == 0 ? (Control)title : body;
+        FocusManager.SetFocusedElement(window,field);
+        field.Focus();
         Keyboard.Focus(field);
     }
-    void HideNote() { if (Flush()) window.Hide(); }
+    void HideNote() {
+        if (motionClosing || !window.IsVisible || !Flush()) return;
+        AnimateWindow(false,Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle));
+    }
 }
