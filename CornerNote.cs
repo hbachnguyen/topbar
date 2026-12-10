@@ -95,6 +95,16 @@ partial class CornerNote {
             expanded = !expanded;
             Open(monitor);
         };
+        var tray = new Forms.NotifyIcon();
+        tray.Text = "CornerNote";
+        tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath);
+        var trayMenu = new Forms.ContextMenuStrip();
+        trayMenu.Items.Add("Open CornerNote",null,delegate { Open(Forms.Screen.FromPoint(Forms.Cursor.Position)); });
+        trayMenu.Items.Add("Quit CornerNote",null,delegate { if (Flush()) { quitting=true; window.Close(); } });
+        tray.ContextMenuStrip=trayMenu;
+        tray.MouseClick += delegate(object sender,Forms.MouseEventArgs e) { if(e.Button==Forms.MouseButtons.Left) Open(Forms.Screen.FromPoint(Forms.Cursor.Position)); };
+        tray.Visible=true;
+        window.Closed += delegate { tray.Visible=false; tray.Icon.Dispose(); tray.Dispose(); trayMenu.Dispose(); };
         TrackOutsideClicks();
         SetupFormatting();
         var menu = new ContextMenu();
