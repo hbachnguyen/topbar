@@ -5,6 +5,19 @@
         WindowStartupLocation="Manual" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True">
   <Window.Resources>
+        <ControlTemplate x:Key="verticalScrollTemplate" TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+          <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="grip" Margin="2" CornerRadius="3" Background="{DynamicResource Edge}"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="grip" Property="Background" Value="{DynamicResource Muted}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+        </Track>
+      </ControlTemplate>
+    <Style TargetType="ScrollBar"><Style.Triggers><Trigger Property="Orientation" Value="Vertical"><Setter Property="Template" Value="{StaticResource verticalScrollTemplate}"/><Setter Property="Width" Value="10"/></Trigger></Style.Triggers></Style>
+    <Style TargetType="ToolTip">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="{DynamicResource Chrome}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip"><Border Padding="9,5" CornerRadius="5" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="{DynamicResource Edge}"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Separator"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Margin="7,4" Height="1" Background="{DynamicResource Edge}"/></ControlTemplate></Setter.Value></Setter></Style>
     <Style x:Key="noteMenu" TargetType="ContextMenu">
       <Setter Property="HasDropShadow" Value="False"/><Setter Property="FontSize" Value="13"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
@@ -110,7 +123,7 @@
       </Grid>
       <Grid Grid.Row="3" Margin="25,0,21,23">
         <TextBlock x:Name="bodyHint" Text="Start writing…" FontSize="15" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
-        <RichTextBox x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="#D9A22E" BorderThickness="0" Padding="0" VerticalScrollBarVisibility="Auto"><FlowDocument PagePadding="0"><FlowDocument.Resources><Style TargetType="Paragraph"><Setter Property="Margin" Value="0"/></Style></FlowDocument.Resources><Paragraph/></FlowDocument></RichTextBox>
+        <RichTextBox x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" Background="Transparent" Foreground="{DynamicResource Ink}" SelectionBrush="#E7C55C" CaretBrush="#D9A22E" BorderThickness="0" Padding="0" VerticalScrollBarVisibility="Auto"><FlowDocument PagePadding="0"><FlowDocument.Resources><Style TargetType="Paragraph"><Setter Property="Margin" Value="0"/></Style></FlowDocument.Resources><Paragraph/></FlowDocument></RichTextBox>
       </Grid>
     </Grid>
   </Border>

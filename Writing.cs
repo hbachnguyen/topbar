@@ -157,6 +157,11 @@ partial class CornerNote {
         panel.Children.Add(new TextBlock {Text="Link address"}); panel.Children.Add(url); panel.Children.Add(insert);
         var dialog = new Window {Title="Insert link",Owner=window,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             ShowInTaskbar=false,Width=350,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,Content=panel};
+        dialog.SetResourceReference(Window.BackgroundProperty,"Chrome");
+        dialog.SetResourceReference(Window.ForegroundProperty,"Ink");
+        url.SetResourceReference(Control.BackgroundProperty,"Paper");
+        insert.SetResourceReference(Control.BackgroundProperty,"Hover");
+        InstallEditMenu(url);
         Uri address=null;
         insert.Click += delegate {
             if (Uri.TryCreate(url.Text.Trim(),UriKind.Absolute,out address) && AllowedLink(address)) dialog.DialogResult=true;

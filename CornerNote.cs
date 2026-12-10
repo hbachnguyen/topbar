@@ -69,8 +69,10 @@ partial class CornerNote {
         };
         themeTimer.Interval = TimeSpan.FromSeconds(1);
         themeTimer.Tick += delegate { if (window.IsVisible) RefreshTheme(); };
-        themeTimer.Start();
+        window.IsVisibleChanged += delegate { if(window.IsVisible)themeTimer.Start(); else themeTimer.Stop(); };
         InitializeLibrary(file);
+        if(Application.Current!=null) Application.Current.Resources.MergedDictionaries.Add(window.Resources);
+        foreach(var input in new System.Windows.Controls.Primitives.TextBoxBase[]{title,body,search}) InstallEditMenu(input);
         body.LayoutUpdated += AlignBodyHint;
         title.TextChanged += Changed; body.TextChanged += Changed;
         save.Interval = TimeSpan.FromMilliseconds(450);
@@ -101,6 +103,12 @@ partial class CornerNote {
         var trayMenu = new Forms.ContextMenuStrip();
         trayMenu.Items.Add("Open CornerNote",null,delegate { Open(Forms.Screen.FromPoint(Forms.Cursor.Position)); });
         trayMenu.Items.Add("Quit CornerNote",null,delegate { if (Flush()) { quitting=true; window.Close(); } });
+        trayMenu.ShowImageMargin=false;
+        trayMenu.Opening+=delegate {
+            RefreshTheme();
+            trayMenu.BackColor=DrawingColor("Chrome"); trayMenu.ForeColor=DrawingColor("Ink");
+            trayMenu.Renderer=new Forms.ToolStripProfessionalRenderer(new TrayColors(DrawingColor("Hover"),DrawingColor("Edge"))) {RoundedEdges=false};
+        };
         tray.ContextMenuStrip=trayMenu;
         tray.MouseClick += delegate(object sender,Forms.MouseEventArgs e) { if(e.Button==Forms.MouseButtons.Left) Open(Forms.Screen.FromPoint(Forms.Cursor.Position)); };
         tray.Visible=true;
@@ -129,13 +137,54 @@ partial class CornerNote {
         if (Application.Current != null)
             Application.Current.SessionEnding += delegate(object sender, SessionEndingCancelEventArgs e) { quitting = Flush(); e.Cancel = !quitting; };
     }
-    void ShowMenu(ContextMenu menu, Button button) {
-        foreach (string key in new[]{"Chrome","Ink","Edge","Muted","Hover"}) menu.Resources[key]=window.Resources[key];
+    System.Drawing.Color DrawingColor(string key) {
+        var c=((SolidColorBrush)window.Resources[key]).Color;
+        return System.Drawing.Color.FromArgb(c.A,c.R,c.G,c.B);
+    }
+    sealed class TrayColors : Forms.ProfessionalColorTable {
+        readonly System.Drawing.Color hover,edge;
+        public TrayColors(System.Drawing.Color h,System.Drawing.Color e){hover=h;edge=e;}
+        public override System.Drawing.Color MenuItemSelected { get {return hover;} }
+        public override System.Drawing.Color MenuItemBorder { get {return hover;} }
+        public override System.Drawing.Color MenuBorder { get {return edge;} }
+    }
+    void StyleMenu(ContextMenu menu) {
+        menu.Resources.MergedDictionaries.Clear();
+        menu.Resources.MergedDictionaries.Add(window.Resources);
         menu.Style=(Style)window.Resources["noteMenu"];
         menu.Resources[typeof(MenuItem)]=window.Resources["actionRow"];
+        menu.SetResourceReference(Control.BackgroundProperty,"Chrome");
+        menu.SetResourceReference(Control.ForegroundProperty,"Ink");
+    }
+    void InstallEditMenu(TextBoxBase input) {
+        var menu=new ContextMenu();
+        input.ContextMenu=menu;
+        StyleMenu(menu);
+        menu.Opened+=delegate {
+            menu.Items.Clear();
+            if(input==body && !body.IsReadOnly) {
+                var error=body.GetSpellingError(body.CaretPosition);
+                if(error!=null) foreach(var suggestion in error.Suggestions) {
+                    string replacement=suggestion;
+                    ActionItem(menu,replacement,delegate {error.Correct(replacement);});
+                }
+                if(menu.Items.Count>0) menu.Items.Add(new Separator());
+            }
+            foreach(var command in new[]{ApplicationCommands.Cut,ApplicationCommands.Copy,ApplicationCommands.Paste,
+                                          ApplicationCommands.SelectAll}) {
+                var gesture=command.InputGestures.Count>0 ? command.InputGestures[0] as KeyGesture : null;
+                menu.Items.Add(new MenuItem {Header=command.Text,Command=command,CommandTarget=input,
+                    InputGestureText=gesture==null?"":gesture.GetDisplayStringForCulture(System.Globalization.CultureInfo.CurrentCulture)});
+            }
+        };
+        // WPF suppresses opening an initially empty context menu.
+        menu.Items.Add(new MenuItem {Header="Copy"});
+    }
+    void ShowMenu(ContextMenu menu, Button button) {
+        StyleMenu(menu);
         menu.VerticalOffset=4;
-        menu.Background = (Brush)window.Resources["Chrome"];
-        menu.Foreground = (Brush)window.Resources["Ink"];
+
+
         menu.PlacementTarget = button; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
     }
     void RefreshTheme() {
@@ -178,13 +227,14 @@ partial class CornerNote {
         string temp = path + ".tmp";
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(temp,title.Text + Environment.NewLine + BodyText,new UTF8Encoding(false));
+            string content=BodyText;
+            File.WriteAllText(temp,title.Text + Environment.NewLine + content,new UTF8Encoding(false));
             StoreFormatting();
             if (File.Exists(path)) File.Replace(temp,path,null);
             else File.Move(temp,path);
             dirty = false;
             SetStamp(DateTime.Now);
-            UpdateCurrentRow();
+            UpdateCurrentRow(content);
             saveBlocked = false;
             return true;
         } catch (IOException) { stamp.Text = "Save failed · Ctrl+S to retry"; }

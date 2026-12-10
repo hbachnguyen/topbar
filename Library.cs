@@ -10,7 +10,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-public class NoteRow {
+public class NoteRow : INotifyPropertyChanged {
+    public event PropertyChangedEventHandler PropertyChanged;
+    public void NotifyPreviewChanged() {
+        var notify=PropertyChanged;
+        if (notify!=null) {
+            notify(this,new PropertyChangedEventArgs("Title"));
+            notify(this,new PropertyChangedEventArgs("Preview"));
+        }
+    }
     public string FilePath { get; set; }
     public string Title { get; set; }
     public string Preview { get; set; }
@@ -92,10 +100,13 @@ partial class CornerNote {
         var row = Describe(Path.Combine(library,Guid.NewGuid().ToString("N")+".txt"));
         rows.Add(row); notes.SelectedItem = row; notes.ScrollIntoView(row); title.Focus();
     }
-    void UpdateCurrentRow() {
+    void UpdateCurrentRow(string content) {
+        string oldSection=current.Section; DateTime oldTime=current.Modified;
         current.Modified = DateTime.Now;
         current.Title = string.IsNullOrWhiteSpace(title.Text) ? "New Note" : title.Text;
-        current.Content = BodyText; current.Preview = Preview(current);
+        current.Content = content; current.Preview = Preview(current);
+        current.NotifyPreviewChanged();
+        if(view.Count>0 && view.GetItemAt(0)==current && current.Modified>=oldTime && current.Section==oldSection && Matches(current)) return;
         loading = true;
         var selected = notes.SelectedItem;
         try { ((ListCollectionView)notes.ItemsSource).Refresh(); notes.SelectedItem = selected; } finally { loading = false; }
