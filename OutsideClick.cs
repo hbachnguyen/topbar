@@ -27,13 +27,13 @@ partial class CornerNote {
     }
     IntPtr OnMouseMessage(int code,IntPtr message,IntPtr data) {
         int id = message.ToInt32();
-        if (code >= 0 && (id == 0x201 || id == 0x204 || id == 0x207 || id == 0x20B)) {
+        if (!expanded && code >= 0 && (id == 0x201 || id == 0x204 || id == 0x207 || id == 0x20B)) {
             var point = new System.Drawing.Point(Marshal.ReadInt32(data),Marshal.ReadInt32(data,4));
             uint owner;
             if (WindowProcess(WindowFromPoint(point),out owner) != 0 && owner != processId) {
                 int opened = visibilityGeneration;
                 window.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate {
-                    if (opened == visibilityGeneration && window.IsVisible) HideNote();
+                    if (!expanded && opened == visibilityGeneration && window.IsVisible) HideNote();
                 }));
             }
         }

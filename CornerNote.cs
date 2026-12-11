@@ -71,6 +71,12 @@ partial class CornerNote {
         themeTimer.Tick += delegate { if (window.IsVisible) RefreshTheme(); };
         window.IsVisibleChanged += delegate { if(window.IsVisible)themeTimer.Start(); else themeTimer.Stop(); };
         InitializeLibrary(file);
+        title.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
+            if (e.ClickCount != 3) return;
+            title.Focus();
+            title.SelectAll();
+            e.Handled = true;
+        };
         if(Application.Current!=null) Application.Current.Resources.MergedDictionaries.Add(window.Resources);
         foreach(var input in new System.Windows.Controls.Primitives.TextBoxBase[]{title,body,search}) InstallEditMenu(input);
         body.LayoutUpdated += AlignBodyHint;
@@ -79,10 +85,11 @@ partial class CornerNote {
         save.Tick += delegate { save.Stop(); Flush(); };
         poll.Interval = TimeSpan.FromMilliseconds(60);
         poll.Tick += delegate {
-            if (window.IsVisible && !window.IsActive && !saveBlocked) {
+            if (!expanded && window.IsVisible && !motionClosing && !saveBlocked) {
                 IntPtr foreground = GetForegroundWindow();
                 uint owner;
-                if (foreground != IntPtr.Zero && WindowProcess(foreground,out owner) != 0 && owner != processId) HideNote();
+                // Shell overlays can take the foreground while WPF still reports IsActive.
+                if (foreground == IntPtr.Zero || (WindowProcess(foreground,out owner) != 0 && owner != processId)) HideNote();
             }
             CheckCorner();
         };
@@ -91,12 +98,8 @@ partial class CornerNote {
         StylePin();
         Part<Button>("pin").Click += delegate { window.Topmost = !window.Topmost; StylePin(); };
         Part<Button>("dismiss").Click += delegate { HideNote(); };
-        Part<Button>("minimize").Click += delegate { HideNote(); };
-        Part<Button>("zoom").Click += delegate {
-            var monitor = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle);
-            expanded = !expanded;
-            Open(monitor);
-        };
+        Part<Button>("minimize").Click += delegate { if(expanded) SystemCommands.MinimizeWindow(window); else HideNote(); };
+        Part<Button>("zoom").Click += delegate { ToggleExpandedNote(); };
         var tray = new Forms.NotifyIcon();
         tray.Text = "CornerNote";
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath);
@@ -115,6 +118,8 @@ partial class CornerNote {
         window.Closed += delegate { tray.Visible=false; tray.Icon.Dispose(); tray.Dispose(); trayMenu.Dispose(); };
         TrackOutsideClicks();
         SetupFormatting();
+        SetupHistory();
+        Part<Button>("history").Click += delegate { ShowHistory(); };
         var menu = new ContextMenu();
         SetupNoteMenu(menu);
         var exit = new MenuItem { Header = "Quit CornerNote" };
@@ -124,6 +129,8 @@ partial class CornerNote {
         more.Click += delegate { ShowMenu(menu,more); };
         EnableSurfaceDrag();
         window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+            if (expanded && e.Key==Key.Escape) { e.Handled=true; HideNote(); return; }
+            if (Part<Border>("historyLayer").IsVisible) { if(e.Key==Key.Escape){e.Handled=true; CloseHistory();} return; }
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Sidebar(true); search.Focus(); search.SelectAll(); }
             else if (e.Key == Key.Escape) { e.Handled = true; HideNote(); }
             else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; NewNote(); }
@@ -220,6 +227,7 @@ partial class CornerNote {
     }
     void Changed(object sender, TextChangedEventArgs e) {
         if (loading) return;
+        revisionPending=true; editTime=DateTimeOffset.Now;
         dirty = true; saveBlocked = false; UpdateHints(); save.Stop(); save.Start();
     }
     bool Flush() {
@@ -232,6 +240,7 @@ partial class CornerNote {
             StoreFormatting();
             if (File.Exists(path)) File.Replace(temp,path,null);
             else File.Move(temp,path);
+            if(revisionPending) SaveRevision();
             dirty = false;
             SetStamp(DateTime.Now);
             UpdateCurrentRow(content);
@@ -254,14 +263,28 @@ partial class CornerNote {
         if (!latched && dwell.ElapsedMilliseconds >= 180) { latched = true; Open(monitor); }
     }
     void Open(Forms.Screen monitor) {
-        bool reveal = !window.IsVisible || motionClosing;
         IntPtr handle = new WindowInteropHelper(window).EnsureHandle();
-        RefreshTheme();
         IntPtr previous = GetForegroundWindow();
+        if (expanded) {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            ActivateNote(handle, previous);
+            return;
+        }
+        bool reveal = !window.IsVisible || motionClosing;
+        if(reveal && !revisionPending) BeginVisit();
+        RefreshTheme();
         PositionSurface(monitor);
         if (reveal) AnimateWindow(true,monitor);
         else if (!animating) SetPose(1,1,restX,restY);
         window.Show();
+        ActivateNote(handle, previous);
+        Control field = current == null || trash ? (Control)search :
+            title.Text.Length == 0 && BodyText.Length == 0 ? (Control)title : body;
+        FocusManager.SetFocusedElement(window,field);
+        field.Focus();
+        Keyboard.Focus(field);
+    }
+    void ActivateNote(IntPtr handle, IntPtr previous) {
         if (GetForegroundWindow() != handle) {
             uint foreground = GetWindowThreadProcessId(GetForegroundWindow(),IntPtr.Zero);
             uint callingThread = GetCurrentThreadId();
@@ -283,13 +306,60 @@ partial class CornerNote {
             SetForegroundWindow(handle);
             window.Activate();
         }
-        Control field = current == null || trash ? (Control)search :
-            title.Text.Length == 0 && BodyText.Length == 0 ? (Control)title : body;
-        FocusManager.SetFocusedElement(window,field);
-        field.Focus();
-        Keyboard.Focus(field);
+    }
+    [ComImport,Guid("56FDF344-FD6D-11D0-958A-006097C9A090"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList {
+        void HrInit();
+        void AddTab(IntPtr hwnd);
+        void DeleteTab(IntPtr hwnd);
+    }
+    [ComImport,Guid("56FDF342-FD6D-11D0-958A-006097C9A090")]
+    class ShellTaskbar {}
+    void UpdateTaskbar(IntPtr hwnd,bool show) {
+        ITaskbarList taskbar=null;
+        try {
+            taskbar=(ITaskbarList)new ShellTaskbar(); taskbar.HrInit();
+            if(show) taskbar.AddTab(hwnd); else taskbar.DeleteTab(hwnd);
+        } catch(COMException) { /* Explorer may be restarting; the window styles still apply. */ }
+        finally { if(taskbar!=null) Marshal.ReleaseComObject(taskbar); }
+    }
+    bool previousTopmost;
+    void ToggleExpandedNote() {
+        bool returning=expanded;
+        if(!returning) { previousTopmost=window.Topmost; expanded=true; }
+        double oldWidth=surface.Width*scale.ScaleX,oldHeight=surface.Height*scale.ScaleY;
+        double oldX=travel.X,oldY=travel.Y;
+        ++motionVersion;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+        travel.BeginAnimation(TranslateTransform.XProperty,null);
+        travel.BeginAnimation(TranslateTransform.YProperty,null);
+        var h=new WindowInteropHelper(window).Handle;
+        var monitor=Forms.Screen.FromHandle(h);
+        if(returning) ResetExpandedWindow(monitor);
+        else {
+            PositionSurface(monitor);
+            window.Topmost=false;
+            SetWindowLong(h,-20,(GetWindowLong(h,-20)&~0x80)|0x40000);
+            window.ShowInTaskbar=true;
+            UpdateTaskbar(h,true);
+        }
+        SetPose(oldWidth/surface.Width,oldHeight/surface.Height,oldX,oldY);
+        AnimateWindow(true,monitor);
+        window.Activate(); StylePin();
+    }
+    void ResetExpandedWindow(Forms.Screen monitor) {
+        expanded=false;
+        UpdateTaskbar(new WindowInteropHelper(window).Handle,false);
+        window.ShowInTaskbar=false;
+        var h=new WindowInteropHelper(window).Handle;
+        SetWindowLong(h,-20,(GetWindowLong(h,-20)&~0x40000)|0x80);
+        PositionSurface(monitor);
+        SetPose(.02,.035,0,0);
+        window.Topmost=previousTopmost; StylePin();
     }
     void HideNote() {
+        if(Part<Border>("historyLayer").IsVisible) CloseHistory();
         if (motionClosing || !window.IsVisible || !Flush()) return;
         AnimateWindow(false,Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle));
     }

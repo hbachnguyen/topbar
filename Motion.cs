@@ -46,8 +46,12 @@ partial class CornerNote {
             surface.RenderTransform=transforms;
             SetPose(.02,.035,0,0);
         }
-        var width=Math.Min(area.Width/dpi.M11,expanded ? area.Width/dpi.M11*.95 : 1000);
-        var height=Math.Min(area.Height/dpi.M22,expanded ? area.Height/dpi.M22*.95 : 650);
+        var width=Math.Min(area.Width/dpi.M11*.78,1000);
+        var height=Math.Min(area.Height/dpi.M22*.78,650);
+        if(expanded) {
+            double factor=Math.Min(1.20,Math.Min(area.Width/dpi.M11*.92/width,area.Height/dpi.M22*.92/height));
+            width*=factor; height*=factor;
+        }
         surface.Width=width-surface.Margin.Left-surface.Margin.Right;
         surface.Height=height-surface.Margin.Top-surface.Margin.Bottom;
         restX=(area.Left-bounds.Left)/dpi.M11+(area.Width/dpi.M11-width)/2;
@@ -60,7 +64,7 @@ partial class CornerNote {
         Point initial=new Point();
         double startX=0,startY=0;
         header.MouseLeftButtonDown+=delegate(object sender,System.Windows.Input.MouseButtonEventArgs e) {
-            if(animating)return;
+            if(animating || expanded)return;
             initial=e.GetPosition(window); startX=restX; startY=restY;
             header.CaptureMouse();
         };
@@ -90,7 +94,7 @@ partial class CornerNote {
             if(version!=motionVersion)return;
             animating=false; motionClosing=false;
             if(!opening) {
-                if(Flush())window.Hide();
+                if(Flush()) { window.Hide(); if(expanded) ResetExpandedWindow(monitor); }
                 else AnimateWindow(true,monitor);
             }
         });

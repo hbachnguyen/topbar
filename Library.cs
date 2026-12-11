@@ -88,7 +88,7 @@ partial class CornerNote {
         }
         loading = true;
         try {
-            save.Stop(); current = row; path = row.FilePath;
+            BeginVisit(); save.Stop(); current = row; path = row.FilePath;
             title.Text = name; LoadBody(content); title.IsReadOnly = body.IsReadOnly = row.Deleted; dirty = false; saveBlocked = false;
             SetStamp(row.Modified); UpdateHints();
         } finally { loading = false; }
