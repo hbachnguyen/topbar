@@ -326,7 +326,10 @@ partial class CornerNote {
         finally { if(taskbar!=null) Marshal.ReleaseComObject(taskbar); }
     }
     bool previousTopmost;
+    // Use native taskbar styles and UpdateTaskbar in both directions. Switching
+    // WPF's ShowInTaskbar hides and re-shows the window during the resize.
     void ToggleExpandedNote() {
+        InterruptZoom();
         if (genieClock.IsRunning) RemoveSheet();
         bool returning=expanded;
         if(!returning) { previousTopmost=window.Topmost; expanded=true; }
@@ -340,7 +343,6 @@ partial class CornerNote {
             PositionSurface(monitor);
             window.Topmost=false;
             SetWindowLong(h,-20,(GetWindowLong(h,-20)&~0x80)|0x40000);
-            window.ShowInTaskbar=true;
             UpdateTaskbar(h,true);
         }
         SetPose(oldWidth/surface.Width,oldHeight/surface.Height,oldX,oldY);
@@ -350,7 +352,6 @@ partial class CornerNote {
     void ResetExpandedWindow(Forms.Screen monitor) {
         expanded=false;
         UpdateTaskbar(new WindowInteropHelper(window).Handle,false);
-        window.ShowInTaskbar=false;
         var h=new WindowInteropHelper(window).Handle;
         SetWindowLong(h,-20,(GetWindowLong(h,-20)&~0x40000)|0x80);
         PositionSurface(monitor);
@@ -363,3 +364,4 @@ partial class CornerNote {
         AnimateWindow(false,Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle));
     }
 }
+

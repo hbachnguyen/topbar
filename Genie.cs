@@ -138,28 +138,37 @@ partial class CornerNote {
         return (i-1 + (goal-arcLengths[i-1]) / (arcLengths[i]-arcLengths[i-1])) / (arcLengths.Length-1);
     }
 
+    void BuildGenieFrames() {
+        int index = 0;
+        for (int i = 0; i < SampleCount; ++i) {
+            double distance = PositionAt((double)i / (SampleCount-1));
+            double p = FunnelAt(distance);
+            opacity[i] = (float)(1 - Smooth(.8, 1, p));
+            Shape(p);
+            for (int j = 0; j <= StripCount; ++j) {
+                edges[index++] = (float)(vertices[2*j].X * dpiScale);
+                edges[index++] = (float)(vertices[2*j+1].X * dpiScale);
+                edges[index++] = (float)(-vertices[2*j].Y * dpiScale);
+            }
+        }
+    }
+
     bool TryCompose(bool reverse) {
         if (unavailable) return false;
         try {
             if (!reverse) CaptureNote();
             if (bitmapWidth <= 0 || bitmapHeight < StripCount) return false;
-            int index = 0;
-            for (int i = 0; i < SampleCount; ++i) {
-                double distance = PositionAt((double)i / (SampleCount-1));
-                double p = FunnelAt(distance);
-                opacity[i] = (float)(1 - Smooth(.8, 1, p));
-                Shape(p);
-                for (int j = 0; j <= StripCount; ++j) {
-                    edges[index++] = (float)(vertices[2*j].X * dpiScale);
-                    edges[index++] = (float)(vertices[2*j+1].X * dpiScale);
-                    edges[index++] = (float)(-vertices[2*j].Y * dpiScale);
-                }
-            }
+            if (zooming) BuildZoomFrames();
+            else BuildGenieFrames();
             int result = PlayGenie(new WindowInteropHelper(window).Handle,
                 reverse ? null : pixels, bitmapWidth, bitmapHeight, edges,
-                StripCount, SampleCount, opacity, durationMs / 1000);
+                zooming ? 1 : StripCount, SampleCount, opacity, durationMs / 1000);
             if (result >= 0) {
-                compositorCreated = true;
+                compositorCreated = composing = animating = true;
+                surface.Opacity = 0;
+                genieClock.Restart();
+                finishTimer.Interval = TimeSpan.FromMilliseconds(durationMs);
+                finishTimer.Start();
                 return true;
             }
             Debug.WriteLine("DirectComposition unavailable: " + result.ToString("X"));
@@ -204,6 +213,7 @@ partial class CornerNote {
 
     void AnimateWindow(bool opening, Forms.Screen monitor) {
         CancelHandoff();
+        InterruptZoom();
         bool reversing = genieClock.IsRunning;
         if (reversing && composing)
             contraction = PositionAt(Math.Min(1, genieClock.Elapsed.TotalMilliseconds / durationMs));
@@ -228,14 +238,7 @@ partial class CornerNote {
         durationMs = FullDuration * (opening ? contraction : 1 - contraction);
         if (durationMs < 8) { FinishGenie(); return; }
         finishTimer.Stop();
-        if ((!reversing || composing) && TryCompose(reversing)) {
-            composing = true;
-            surface.Opacity = 0;
-            genieClock.Restart();
-            finishTimer.Interval = TimeSpan.FromMilliseconds(durationMs);
-            finishTimer.Start();
-            return;
-        }
+        if ((!reversing || composing) && TryCompose(reversing)) return;
 
         // Fall back to the WPF mesh if the compositor or device is unavailable.
         if (composing) { StopGenie(true); composing = false; }
@@ -281,7 +284,7 @@ partial class CornerNote {
             paper.Target = null;
         }
         surface.Opacity = 1;
-        animating = motionClosing = false;
+        zooming = animating = motionClosing = false;
     }
 
     void FinishGenie() {
@@ -293,4 +296,5 @@ partial class CornerNote {
         } else SetPose(1, 1, restX, restY);
     }
 }
+
 

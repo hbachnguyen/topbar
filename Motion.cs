@@ -87,7 +87,57 @@ partial class CornerNote {
         travel.BeginAnimation(TranslateTransform.XProperty,null);
         travel.BeginAnimation(TranslateTransform.YProperty,null);
     }
+    bool zooming;
+    Rect zoomFrom, zoomTo;
+
+    Rect ZoomBounds(double time) {
+        double t = Smooth(0, 1, time);
+        return new Rect(zoomFrom.X + (zoomTo.X - zoomFrom.X) * t,
+                        zoomFrom.Y + (zoomTo.Y - zoomFrom.Y) * t,
+                        zoomFrom.Width + (zoomTo.Width - zoomFrom.Width) * t,
+                        zoomFrom.Height + (zoomTo.Height - zoomFrom.Height) * t);
+    }
+
+    void InterruptZoom() {
+        if (!zooming) return;
+        Rect bounds = ZoomBounds(genieClock.Elapsed.TotalMilliseconds / durationMs);
+        RemoveSheet();
+        SetPose(bounds.Width / surface.Width, bounds.Height / surface.Height,
+                bounds.X - surface.Margin.Left, bounds.Y - surface.Margin.Top);
+    }
+
+    // A single rectangular strip is enough for a centered resize. Both axes
+    // follow one curve so that the center stays fixed through the transition.
+    void BuildZoomFrames() {
+        int index = 0;
+        for (int i = 0; i < SampleCount; ++i) {
+            Rect bounds = ZoomBounds((double)i / (SampleCount - 1));
+            float left = (float)(bounds.Left * dpiScale);
+            float right = (float)(bounds.Right * dpiScale);
+            edges[index++] = left;
+            edges[index++] = right;
+            edges[index++] = (float)(bounds.Top * dpiScale);
+            edges[index++] = left;
+            edges[index++] = right;
+            edges[index++] = (float)(bounds.Bottom * dpiScale);
+            opacity[i] = 1;
+        }
+    }
+
     void AnimateZoom() {
+        if (SystemParameters.ClientAreaAnimation && (RenderCapability.Tier >> 16) != 0) {
+            zoomFrom = new Rect(travel.X + surface.Margin.Left, travel.Y + surface.Margin.Top,
+                                surface.Width * scale.ScaleX, surface.Height * scale.ScaleY);
+            zoomTo = new Rect(restX + surface.Margin.Left, restY + surface.Margin.Top,
+                              surface.Width, surface.Height);
+            zooming = true;
+            durationMs = FullDuration;
+            if (TryCompose(false)) {
+                SetPose(1, 1, restX, restY);
+                return;
+            }
+            zooming = false;
+        }
         int version=++motionVersion;
         animating=true;
         var duration=TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 190 : 0);
