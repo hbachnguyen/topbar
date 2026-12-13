@@ -38,13 +38,13 @@ partial class CornerNote {
             SetWindowPos(handle,IntPtr.Zero,bounds.Left,bounds.Top,area.Right-bounds.Left,area.Bottom-bounds.Top,0x14);
         var dpi=HwndSource.FromHwnd(handle).CompositionTarget.TransformToDevice;
         if (surface==null) {
-            surface=Part<FrameworkElement>("noteSurface");
+            surface=Part<FrameworkElement>("motionHost");
             surface.HorizontalAlignment=HorizontalAlignment.Left;
             surface.VerticalAlignment=VerticalAlignment.Top;
             var transforms=new TransformGroup();
             transforms.Children.Add(scale); transforms.Children.Add(travel);
             surface.RenderTransform=transforms;
-            SetPose(.02,.035,0,0);
+            window.Closed += delegate { RemoveSheet(); };
         }
         var width=Math.Min(area.Width/dpi.M11*.78,1000);
         var height=Math.Min(area.Height/dpi.M22*.78,650);
@@ -80,23 +80,22 @@ partial class CornerNote {
     void SetPose(double sx,double sy,double x,double y) {
         scale.ScaleX=sx; scale.ScaleY=sy; travel.X=x; travel.Y=y;
     }
-    void AnimateWindow(bool opening,Forms.Screen monitor) {
-        double sx=opening?1:.02,sy=opening?1:.035,x=opening?restX:0,y=opening?restY:0;
+    void StopZoom() {
+        ++motionVersion;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+        travel.BeginAnimation(TranslateTransform.XProperty,null);
+        travel.BeginAnimation(TranslateTransform.YProperty,null);
+    }
+    void AnimateZoom() {
         int version=++motionVersion;
-        motionClosing=!opening;
         animating=true;
-        var duration=TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? (opening?190:150) : 0);
-        var ease=opening?EasingMode.EaseOut:EasingMode.EaseIn;
-        Animate(scale,ScaleTransform.ScaleXProperty,sx,duration,new QuadraticEase{EasingMode=ease},null);
-        Animate(scale,ScaleTransform.ScaleYProperty,sy,duration,new CubicEase{EasingMode=ease},null);
-        Animate(travel,TranslateTransform.XProperty,x,duration,new CubicEase{EasingMode=ease},null);
-        Animate(travel,TranslateTransform.YProperty,y,duration,new QuadraticEase{EasingMode=ease},delegate {
-            if(version!=motionVersion)return;
-            animating=false; motionClosing=false;
-            if(!opening) {
-                if(Flush()) { window.Hide(); if(expanded) ResetExpandedWindow(monitor); }
-                else AnimateWindow(true,monitor);
-            }
+        var duration=TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 190 : 0);
+        Animate(scale,ScaleTransform.ScaleXProperty,1,duration,new QuadraticEase{EasingMode=EasingMode.EaseOut},null);
+        Animate(scale,ScaleTransform.ScaleYProperty,1,duration,new CubicEase{EasingMode=EasingMode.EaseOut},null);
+        Animate(travel,TranslateTransform.XProperty,restX,duration,new CubicEase{EasingMode=EasingMode.EaseOut},null);
+        Animate(travel,TranslateTransform.YProperty,restY,duration,new QuadraticEase{EasingMode=EasingMode.EaseOut},delegate {
+            if(version==motionVersion) animating=false;
         });
     }
     static void Animate(Animatable target,DependencyProperty property,double to,

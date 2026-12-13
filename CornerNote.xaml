@@ -82,7 +82,7 @@
     </Style>
       <Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="4"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="row" Padding="{TemplateBinding Padding}" CornerRadius="6" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource RowSelection}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
-  <Grid><Grid x:Name="noteSurface" Margin="5">
+  <Grid><Grid x:Name="motionHost" Margin="5"><Grid x:Name="noteSurface">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="250"/></Grid.ColumnDefinitions>
     <Border x:Name="sidebar" Width="252" ClipToBounds="True" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
       <DockPanel Width="250" HorizontalAlignment="Right">
@@ -161,4 +161,4 @@
  <Border Grid.Column="1" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0"><DockPanel Margin="12,14">
  <TextBlock Text="Versions" DockPanel.Dock="Top" Margin="5,0,0,10" FontWeight="SemiBold"/>
  <ListBox x:Name="revisionList" AutomationProperties.Name="Saved versions" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
- </Grid><Button x:Name="historyBack" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="5,0,0,5" ToolTip="Back to note" AutomationProperties.Name="Back to note"><Path Width="14" Height="12" Stretch="Uniform" Data="M 14,8 H 2 M 7,3 L 2,8 L 7,13" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Button></Grid></Border></Grid></Grid></Window>
+ </Grid><Button x:Name="historyBack" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="5,0,0,5" ToolTip="Back to note" AutomationProperties.Name="Back to note"><Path Width="14" Height="12" Stretch="Uniform" Data="M 14,8 H 2 M 7,3 L 2,8 L 7,13" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Button></Grid></Border></Grid></Grid></Grid></Window>

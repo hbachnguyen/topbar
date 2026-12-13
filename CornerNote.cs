@@ -325,15 +325,12 @@ partial class CornerNote {
     }
     bool previousTopmost;
     void ToggleExpandedNote() {
+        if (genieClock.IsRunning) RemoveSheet();
         bool returning=expanded;
         if(!returning) { previousTopmost=window.Topmost; expanded=true; }
         double oldWidth=surface.Width*scale.ScaleX,oldHeight=surface.Height*scale.ScaleY;
         double oldX=travel.X,oldY=travel.Y;
-        ++motionVersion;
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty,null);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
-        travel.BeginAnimation(TranslateTransform.XProperty,null);
-        travel.BeginAnimation(TranslateTransform.YProperty,null);
+        StopZoom();
         var h=new WindowInteropHelper(window).Handle;
         var monitor=Forms.Screen.FromHandle(h);
         if(returning) ResetExpandedWindow(monitor);
@@ -345,7 +342,7 @@ partial class CornerNote {
             UpdateTaskbar(h,true);
         }
         SetPose(oldWidth/surface.Width,oldHeight/surface.Height,oldX,oldY);
-        AnimateWindow(true,monitor);
+        AnimateZoom();
         window.Activate(); StylePin();
     }
     void ResetExpandedWindow(Forms.Screen monitor) {
