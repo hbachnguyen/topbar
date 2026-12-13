@@ -44,7 +44,7 @@ partial class CornerNote {
             var transforms=new TransformGroup();
             transforms.Children.Add(scale); transforms.Children.Add(travel);
             surface.RenderTransform=transforms;
-            window.Closed += delegate { RemoveSheet(); };
+            window.Closed += delegate { DisposeAnimation(); };
         }
         var width=Math.Min(area.Width/dpi.M11*.78,1000);
         var height=Math.Min(area.Height/dpi.M22*.78,650);

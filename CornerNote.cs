@@ -116,6 +116,7 @@ partial class CornerNote {
         tray.MouseClick += delegate(object sender,Forms.MouseEventArgs e) { if(e.Button==Forms.MouseButtons.Left) Open(Forms.Screen.FromPoint(Forms.Cursor.Position)); };
         tray.Visible=true;
         window.Closed += delegate { tray.Visible=false; tray.Icon.Dispose(); tray.Dispose(); trayMenu.Dispose(); };
+        finishTimer.Tick += EndComposition;
         TrackOutsideClicks();
         SetupFormatting();
         SetupHistory();
@@ -274,9 +275,10 @@ partial class CornerNote {
         if(reveal && !revisionPending) BeginVisit();
         RefreshTheme();
         PositionSurface(monitor);
+        if (reveal) surface.Opacity = 0;
+        window.Show();
         if (reveal) AnimateWindow(true,monitor);
         else if (!animating) SetPose(1,1,restX,restY);
-        window.Show();
         ActivateNote(handle, previous);
         Control field = current == null || trash ? (Control)search :
             title.Text.Length == 0 && BodyText.Length == 0 ? (Control)title : body;

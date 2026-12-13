@@ -1,4 +1,8 @@
 using System;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -50,19 +54,8 @@ partial class CornerNote {
         return x * x * (3 - 2 * x);
     }
 
-    // Solve the time component of cubic-bezier(.25,.1,.25,1) before evaluating distance.
-    static double GenieEase(double time) {
-        double u = time;
-        for (int i = 0; i < 6; i++) {
-            double error = .75 * u * (1 - u) + u * u * u - time;
-            u -= error / (.75 - 1.5 * u + 3 * u * u);
-        }
-        return .3 * u * (1 - u) * (1 - u) + u * u * (3 - 2 * u);
-    }
-
-    void DrawSheet(double p) {
-        contraction = p;
-        double funnel = Smooth(0, .35, p);
+    void Shape(double p) {
+        double funnel = Smooth(0, .55, p);
         // Reflect the Dock funnel vertically. The top is pulled in first, and
         // each edge converges independently on the same 8-DIP corner target.
         for (int i = 0; i <= StripCount; i++) {
@@ -75,12 +68,145 @@ partial class CornerNote {
             vertices[2 * i] = new Point3D(left, -y, 0);
             vertices[2 * i + 1] = new Point3D(right, -y, 0);
         }
+    }
+
+    void DrawSheet(double distance) {
+        contraction = distance;
+        double p = FunnelAt(distance);
+        Shape(p);
         sheet.Positions = new Point3DCollection(vertices);
         viewport.Opacity = 1 - Smooth(.8, 1, p);
     }
 
+    const int SampleCount = 33;
+    const double FullDuration = 330;
+    readonly DispatcherTimer finishTimer = new DispatcherTimer(DispatcherPriority.Render);
+    bool composing, unavailable, compositorCreated;
+    int bitmapWidth, bitmapHeight;
+    double dpiScale;
+    byte[] pixels;
+    readonly float[] edges = new float[SampleCount * (StripCount + 1) * 3];
+    readonly float[] opacity = new float[SampleCount];
+    readonly double[] arcLengths = new double[129];
+
+    [DllImport("CornerNote.Motion.dll", ExactSpelling=true)]
+    static extern int PlayGenie(IntPtr owner, byte[] image, int width, int height,
+        float[] mesh, int strips, int samples, float[] alpha, double seconds);
+    [DllImport("CornerNote.Motion.dll", ExactSpelling=true)]
+    static extern void StopGenie(bool dispose);
+
+    void CaptureNote() {
+        var note = Part<Grid>("noteSurface");
+        window.UpdateLayout();
+        dpiScale = ((BitmapCache)surface.CacheMode).RenderAtScale;
+        bitmapWidth = (int)Math.Round(note.ActualWidth * dpiScale);
+        bitmapHeight = (int)Math.Round(note.ActualHeight * dpiScale);
+        if (bitmapWidth <= 0 || bitmapHeight < StripCount) return;
+        var bitmap = new RenderTargetBitmap(bitmapWidth, bitmapHeight,
+            96 * dpiScale, 96 * dpiScale, PixelFormats.Pbgra32);
+        bitmap.Render(note);
+        int bytes = bitmapWidth * bitmapHeight * 4;
+        if (pixels == null || pixels.Length != bytes) pixels = new byte[bytes];
+        bitmap.CopyPixels(pixels, bitmapWidth * 4, 0);
+    }
+
+    // Measure how far the edges actually travel. Equal increments of the funnel
+    // parameter otherwise move the wide middle far faster than either end.
+    void MeasurePath() {
+        var previous = new Point3D[vertices.Length];
+        for (int i = 0; i < arcLengths.Length; ++i) {
+            Shape((double)i / (arcLengths.Length - 1));
+            if (i > 0) {
+                double sum = 0;
+                for (int j = 0; j < vertices.Length; ++j)
+                    sum += (vertices[j] - previous[j]).LengthSquared;
+                arcLengths[i] = arcLengths[i-1] + Math.Sqrt(sum / vertices.Length);
+            }
+            vertices.CopyTo(previous, 0);
+        }
+    }
+
+    double PositionAt(double time) {
+        return startContraction + ((motionClosing ? 1 : 0) - startContraction)
+            * (.55 * time + .45 * Smooth(0, 1, time));
+    }
+
+    double FunnelAt(double distance) {
+        double goal = arcLengths[arcLengths.Length-1] * distance;
+        int i = 1;
+        while (i < arcLengths.Length-1 && arcLengths[i] < goal) ++i;
+        return (i-1 + (goal-arcLengths[i-1]) / (arcLengths[i]-arcLengths[i-1])) / (arcLengths.Length-1);
+    }
+
+    bool TryCompose(bool reverse) {
+        if (unavailable) return false;
+        try {
+            if (!reverse) CaptureNote();
+            if (bitmapWidth <= 0 || bitmapHeight < StripCount) return false;
+            int index = 0;
+            for (int i = 0; i < SampleCount; ++i) {
+                double distance = PositionAt((double)i / (SampleCount-1));
+                double p = FunnelAt(distance);
+                opacity[i] = (float)(1 - Smooth(.8, 1, p));
+                Shape(p);
+                for (int j = 0; j <= StripCount; ++j) {
+                    edges[index++] = (float)(vertices[2*j].X * dpiScale);
+                    edges[index++] = (float)(vertices[2*j+1].X * dpiScale);
+                    edges[index++] = (float)(-vertices[2*j].Y * dpiScale);
+                }
+            }
+            int result = PlayGenie(new WindowInteropHelper(window).Handle,
+                reverse ? null : pixels, bitmapWidth, bitmapHeight, edges,
+                StripCount, SampleCount, opacity, durationMs / 1000);
+            if (result >= 0) {
+                compositorCreated = true;
+                return true;
+            }
+            Debug.WriteLine("DirectComposition unavailable: " + result.ToString("X"));
+        } catch (DllNotFoundException) { unavailable = true; }
+          catch (EntryPointNotFoundException) { unavailable = true; }
+          catch (BadImageFormatException) { unavailable = true; }
+          catch (InvalidOperationException) { return false; }
+          catch (COMException) { return false; }
+        return false;
+    }
+
+    void DisposeAnimation() {
+        RemoveSheet();
+        if (compositorCreated) StopGenie(true);
+    }
+
+    void EndComposition(object sender, EventArgs args) {
+        finishTimer.Stop();
+        if (!motionClosing && surface.Opacity == 0) {
+            // Keep the final compositor frame over the editor while the layered
+            // WPF window repaints. A render-priority timer alone can run first.
+            surface.Opacity = 1;
+            CompositionTarget.Rendering += EditorRendered;
+            // Also release the overlay if rendering is suspended during a session switch.
+            finishTimer.Interval = TimeSpan.FromMilliseconds(180);
+            finishTimer.Start();
+            return;
+        }
+        FinishGenie();
+    }
+
+    int handoffFrames;
+    void EditorRendered(object sender, EventArgs args) {
+        if (++handoffFrames < 3) return;
+        FinishGenie();
+    }
+
+    void CancelHandoff() {
+        CompositionTarget.Rendering -= EditorRendered;
+        handoffFrames = 0;
+    }
+
     void AnimateWindow(bool opening, Forms.Screen monitor) {
+        CancelHandoff();
         bool reversing = genieClock.IsRunning;
+        if (reversing && composing)
+            contraction = PositionAt(Math.Min(1, genieClock.Elapsed.TotalMilliseconds / durationMs));
         genieMonitor = monitor;
         motionClosing = !opening;
         if (!SystemParameters.ClientAreaAnimation || (RenderCapability.Tier >> 16) == 0) {
@@ -88,25 +214,40 @@ partial class CornerNote {
             return;
         }
         if (!reversing) {
-            if (viewport == null) CreateSheet();
             sourceBounds = opening
                 ? new Rect(restX + surface.Margin.Left, restY + surface.Margin.Top, surface.Width, surface.Height)
                 : new Rect(travel.X + surface.Margin.Left, travel.Y + surface.Margin.Top,
                            surface.Width * scale.ScaleX, surface.Height * scale.ScaleY);
-            viewport.Width = Math.Ceiling(sourceBounds.Right);
-            viewport.Height = Math.Ceiling(sourceBounds.Bottom);
             StopZoom();
             SetPose(1, 1, restX, restY);
-            paper.BitmapCache = (BitmapCache)surface.CacheMode;
-            paper.Target = Part<Grid>("noteSurface");
-            surface.Opacity = 0;
-            viewport.Visibility = Visibility.Visible;
             contraction = opening ? 1 : 0;
-            CompositionTarget.Rendering += RenderGenie;
+            MeasurePath();
         }
         animating = true;
         startContraction = contraction;
-        durationMs = 330 * (opening ? contraction : 1 - contraction);
+        durationMs = FullDuration * (opening ? contraction : 1 - contraction);
+        if (durationMs < 8) { FinishGenie(); return; }
+        finishTimer.Stop();
+        if ((!reversing || composing) && TryCompose(reversing)) {
+            composing = true;
+            surface.Opacity = 0;
+            genieClock.Restart();
+            finishTimer.Interval = TimeSpan.FromMilliseconds(durationMs);
+            finishTimer.Start();
+            return;
+        }
+
+        // Fall back to the WPF mesh if the compositor or device is unavailable.
+        if (composing) { StopGenie(true); composing = false; }
+        if (viewport == null) CreateSheet();
+        viewport.Width = Math.Ceiling(sourceBounds.Right);
+        viewport.Height = Math.Ceiling(sourceBounds.Bottom);
+        paper.BitmapCache = (BitmapCache)surface.CacheMode;
+        paper.Target = Part<Grid>("noteSurface");
+        surface.Opacity = 0;
+        viewport.Visibility = Visibility.Visible;
+        CompositionTarget.Rendering -= RenderGenie;
+        CompositionTarget.Rendering += RenderGenie;
         elapsedMs = 0;
         DrawSheet(contraction);
         genieClock.Restart();
@@ -126,12 +267,14 @@ partial class CornerNote {
             FinishGenie();
             return;
         }
-        double target = motionClosing ? 1 : 0;
-        DrawSheet(startContraction + (target - startContraction) * GenieEase(elapsedMs / durationMs));
+        DrawSheet(PositionAt(elapsedMs / durationMs));
     }
 
     void RemoveSheet() {
+        CancelHandoff();
         CompositionTarget.Rendering -= RenderGenie;
+        finishTimer.Stop();
+        if (composing) { StopGenie(false); composing = false; }
         genieClock.Reset();
         if (viewport != null) {
             viewport.Visibility = Visibility.Collapsed;
@@ -150,3 +293,4 @@ partial class CornerNote {
         } else SetPose(1, 1, restX, restY);
     }
 }
+
