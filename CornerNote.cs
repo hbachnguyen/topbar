@@ -62,6 +62,7 @@ partial class CornerNote {
         using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("CornerNote.xaml"))
             window = (Window)XamlReader.Load(s);
         title = Part<TextBox>("titleBox"); body = Part<RichTextBox>("bodyBox"); stamp = Part<TextBlock>("stamp");
+        SetupSoftMotion();
         RefreshTheme();
         window.SourceInitialized += delegate {
             var h = new WindowInteropHelper(window).Handle;
@@ -122,6 +123,7 @@ partial class CornerNote {
         SetupHistory();
         SetupImages();
         SetupCommands();
+        SetupLinks();
         Part<Button>("history").Click += delegate { ShowHistory(); };
         var menu = new ContextMenu();
         SetupNoteMenu(menu);
@@ -206,6 +208,7 @@ partial class CornerNote {
         ApplyPalette(light);
     }
     void ApplyPalette(bool light) {
+        PaletteBrush("LinkInk",light ? "#976000" : "#EBC363");
         PaletteBrush("Paper",light ? "#FFFFFF" : "#1E1E20");
         PaletteBrush("Chrome",light ? "#F0EDF0" : "#302E32");
         PaletteBrush("Edge",light ? "#D4D0D5" : "#48464A");
@@ -367,6 +370,7 @@ partial class CornerNote {
     }
     void HideNote() {
         if (pickingImage) return;
+        CloseLink();
         CloseCommands();
         ClosePhoto();
         if(Part<Border>("historyLayer").IsVisible) CloseHistory();

@@ -77,19 +77,63 @@ partial class CornerNote {
             if (body.IsReadOnly) return;
             var paragraph = body.CaretPosition.Paragraph;
             if (paragraph == null) return;
-            SetItem(paragraph,ItemPrefix(paragraph).StartsWith("☐") ? "☑ " : "☐ ");
+            ToggleTask(paragraph);
             body.Focus();
         };
     }
-    static string Preview(NoteRow row) {
-        using (var reader = new StringReader(row.Content))
-            return row.Modified.ToShortTimeString()+"   "+PhotoRef.Replace(reader.ReadLine() ?? "","Image");
+    // Sidebar labels are derived on load and autosave. Never write a guessed
+    // label into the title field, the note file or a version snapshot.
+    static void DescribeSidebar(NoteRow row,string title) {
+        string heading=(title??"").Trim(),detail="";
+        int images=0;
+        bool task=false;
+        using(var reader=new StringReader(row.Content)) {
+            string line;
+            while((line=reader.ReadLine())!=null) {
+                if(line.Contains("![[cn-")) {
+                    line=PhotoRef.Replace(line,delegate(System.Text.RegularExpressions.Match match){
+                        images++;
+                        return " ";
+                    });
+                }
+                line=line.Trim();
+                if(line.Length==0)continue;
+                if(line[0]=='☐' || line[0]=='☑') {
+                    task=true;
+                    line=line.Substring(1).TrimStart();
+                } else if(line.StartsWith("– ") || line.StartsWith("• "))line=line.Substring(2).TrimStart();
+                if(line.Length==0)continue;
+                if(heading.Length==0)heading=line;
+                else if(!string.Equals(line,heading,StringComparison.CurrentCultureIgnoreCase)) {
+                    detail=line;
+                    break;
+                }
+            }
+        }
+        string attachments=images==0?"":images==1?"Image":images+" images";
+        if(heading.Length==0)heading=images>0?attachments:task?"Checklist":"New Note";
+        else if(detail.Length==0 && heading!=attachments)detail=attachments;
+        row.Title=heading;
+        row.Preview=row.Modified.ToShortTimeString()+(detail.Length==0?"":"   "+detail);
+    }
+    NoteRow editingOutsideSearch;
+    void KeepInSearch(NoteRow note) {
+        if (editingOutsideSearch == note) return;
+        if (editingOutsideSearch != null) {
+            editingOutsideSearch.OutsideSearch = false;
+            editingOutsideSearch.NotifyPreviewChanged();
+        }
+        editingOutsideSearch = note;
+        if (note != null) note.OutsideSearch = true;
+    }
+    bool MatchesQuery(NoteRow row) {
+        string query = search.Text.Trim();
+        return query.Length == 0 || row.Title.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
+            PhotoRef.Replace(row.Content,"Image").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
     }
     bool Matches(object item) {
         var row = (NoteRow)item;
-        string query = search.Text.Trim();
-        return row.Deleted == trash && (row.Title.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
-            PhotoRef.Replace(row.Content,"Image").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0);
+        return row.Deleted == trash && (row == editingOutsideSearch || MatchesQuery(row));
     }
     void SelectResult() {
         var next = notes.SelectedItem as NoteRow;
@@ -98,7 +142,7 @@ partial class CornerNote {
         else {
             loading = true;
             try {
-                current = null; dirty = false; save.Stop(); title.Clear(); body.Document = new FlowDocument();
+                current = null; dirty = false; save.Stop(); LoadTitle(""); body.Document = new FlowDocument();
                 title.IsReadOnly = body.IsReadOnly = true; stamp.Text = ""; UpdateHints();
                 Part<TextBlock>("titleHint").Visibility = Part<TextBlock>("bodyHint").Visibility = Visibility.Hidden;
             } finally { loading = false; }
@@ -125,7 +169,10 @@ partial class CornerNote {
             else using (File.Create(marker)) { }
         } catch (IOException) { stamp.Text = "Could not update note"; return; }
           catch (UnauthorizedAccessException) { stamp.Text = "Note is read-only"; return; }
-        if (deletion) current.Deleted = !previous; else current.Pinned = !previous;
+        if (deletion) {
+            KeepInSearch(null);
+            current.Deleted = !previous;
+        } else current.Pinned = !previous;
         RefreshResults();
     }
     void SetupNoteMenu(ContextMenu menu) {

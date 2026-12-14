@@ -48,7 +48,7 @@ partial class CornerNote {
             } catch(IOException) { Part<Button>("restoreRevision").Content="Restore failed"; return; }
             BeginVisit();
             body.Document=doc;
-            title.Text=Part<TextBlock>("revisionTitle").Text;
+            LoadTitle(Part<TextBlock>("revisionTitle").Text);
             dirty=revisionPending=true;editTime=DateTimeOffset.Now;
             if(Flush())CloseHistory();
         };

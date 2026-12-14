@@ -7,30 +7,132 @@ using System.Windows.Media;
 
 partial class CornerNote {
     static string ParagraphText(Paragraph p) { return new TextRange(p.ContentStart,p.ContentEnd).Text; }
+    // Each checkbox occupies a single editable position. Save its checked
+    // state as a plain prefix so old notes and text-only copies stay readable.
+    static bool IsTask(ContentControl host) {
+        return host!=null && (Equals(host.Tag,"☐ ") || Equals(host.Tag,"☑ "));
+    }
+    static InlineUIContainer FirstTask(Paragraph p) {
+        for(var pos=p.ContentStart;pos!=null && pos.CompareTo(p.ContentEnd)<0;
+            pos=pos.GetNextContextPosition(LogicalDirection.Forward)) {
+            var kind=pos.GetPointerContext(LogicalDirection.Forward);
+            if(kind==TextPointerContext.Text)return null;
+            var next=pos.GetAdjacentElement(LogicalDirection.Forward);
+            if(next is LineBreak)return null;
+            if(kind==TextPointerContext.EmbeddedElement)
+                return IsTask(next as ContentControl) ? pos.Parent as InlineUIContainer : null;
+        }
+        return null;
+    }
     static string ItemPrefix(Paragraph p) {
-        string text = ParagraphText(p);
-        foreach (string prefix in new string[]{"– ","☐ ","☑ ","☐","☑"})
-            if (text.StartsWith(prefix,StringComparison.Ordinal)) return prefix;
+        var task=FirstTask(p);
+        if(task!=null)return ((string)((ContentControl)task.Child).Tag).Substring(0,1);
+        string text=ParagraphText(p);
+        foreach(string prefix in new string[]{"– ","☐ ","☑ ","☐","☑"})
+            if(text.StartsWith(prefix,StringComparison.Ordinal))return prefix;
         return "";
     }
-    static TextPointer AfterCharacters(TextPointer start,int count) {
-        var p = start.GetInsertionPosition(LogicalDirection.Forward);
-        while (count > 0 && p != null) {
-            string run = p.GetTextInRun(LogicalDirection.Forward);
-            if (run.Length >= count) return p.GetPositionAtOffset(count);
-            count -= run.Length;
-            p = p.GetNextContextPosition(LogicalDirection.Forward);
-        }
-        return p;
+    void WireTask(ContentControl host,RichTextBox editor) {
+        host.Template=(ControlTemplate)window.Resources["taskTemplate"];
+        host.ApplyTemplate();
+        var box=(CheckBox)host.Template.FindName("taskButton",host);
+        box.IsChecked=Equals(host.Tag,"☑ ");
+        box.IsEnabled=editor==body && !editor.IsReadOnly;
+        var item=(InlineUIContainer)host.Parent;
+        string label=ParagraphText(item.ElementStart.Paragraph).Trim();
+        System.Windows.Automation.AutomationProperties.SetName(box,label.Length>0?label:"Checklist item");
+        box.Click-=ClickTask;
+        box.Click+=ClickTask;
+    }
+    void ClickTask(object sender,RoutedEventArgs e) {
+        var box=(CheckBox)sender;
+        var host=(ContentControl)box.TemplatedParent;
+        var item=host.Parent as InlineUIContainer;
+        if(item==null || body.IsReadOnly)return;
+        e.Handled=true;
+        ChangeTask(item,box.IsChecked==true);
+    }
+    InlineUIContainer NewTask(bool done) {
+        return new InlineUIContainer(new ContentControl {Tag=done?"☑ ":"☐ ",Focusable=false,IsTabStop=false}) {
+            BaselineAlignment=BaselineAlignment.Center
+        };
+    }
+    void ChangeTask(InlineUIContainer old,bool done) {
+        // Replace one inline inside an undo unit. Avoid moving the selection
+        // to the clicked line, or scrolling a distant caret into view.
+        body.BeginChange();
+        try {
+            var next=NewTask(done);
+            old.SiblingInlines.InsertBefore(old,next);
+            old.SiblingInlines.Remove(old);
+            WireTask((ContentControl)next.Child,body);
+            SoftReveal(next.Child,.78);
+        } finally {body.EndChange();}
+    }
+    static void TaskIndent(Paragraph p) {
+        p.Margin=new Thickness(Math.Max(26,p.Margin.Left),0,0,0);
+        p.TextIndent=-26;
     }
     void SetItem(Paragraph p,string marker) {
-        var start = p.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
-        string prefix = ItemPrefix(p);
-        var range = new TextRange(start,AfterCharacters(start,prefix.Length));
-        range.Text = marker;
-        if (marker.Length == 0) { p.Margin = new Thickness(0); p.TextIndent = 0; }
-        else { p.Margin = new Thickness(Math.Max(24,p.Margin.Left),0,0,0); p.TextIndent = -15; }
-        body.CaretPosition = AfterCharacters(p.ContentStart,marker.Length);
+        body.BeginChange();
+        try {
+            var task=FirstTask(p);
+            if(task!=null)task.SiblingInlines.Remove(task);
+            else {
+                var prefix=ItemPrefix(p);
+                if(prefix.Length>0)new TextRange(p.ContentStart,AtOffset(p,prefix.Length)).Text="";
+            }
+            if(marker.StartsWith("☐") || marker.StartsWith("☑")) {
+                var item=NewTask(marker.StartsWith("☑"));
+                if(p.Inlines.FirstInline==null)p.Inlines.Add(item);
+                else p.Inlines.InsertBefore(p.Inlines.FirstInline,item);
+                TaskIndent(p);
+                WireTask((ContentControl)item.Child,body);
+                body.CaretPosition=item.ElementEnd;
+            } else {
+                p.Margin=marker.Length==0?new Thickness(0):new Thickness(Math.Max(24,p.Margin.Left),0,0,0);
+                p.TextIndent=marker.Length==0?0:-15;
+                var range=new TextRange(p.ContentStart,p.ContentStart);
+                range.Text=marker;
+                body.CaretPosition=range.End;
+            }
+        } finally {body.EndChange();}
+    }
+    void ToggleTask(Paragraph p) {
+        var task=FirstTask(p);
+        if(task!=null)ChangeTask(task,!Equals(((ContentControl)task.Child).Tag,"☑ "));
+        else {
+            int offset=new TextRange(p.ContentStart,body.CaretPosition).Text.Length;
+            int previous=ItemPrefix(p).Length;
+            SetItem(p,"☐ ");
+            if(offset>previous)body.CaretPosition=AtOffset(p,offset-previous+1);
+        }
+    }
+    static readonly System.Text.RegularExpressions.Regex TaskMarkers=
+        new System.Text.RegularExpressions.Regex(@"(?m)^[ \t]*(?<box>[☐☑] ?)");
+    void ExpandTasks(FlowDocument doc,RichTextBox editor) {
+        foreach(var p in System.Linq.Enumerable.ToArray(Paragraphs(doc))) {
+            string text=ParagraphText(p);
+            var matches=TaskMarkers.Matches(text);
+            for(int i=matches.Count-1;i>=0;i--) {
+                var box=matches[i].Groups["box"];
+                var span=new TextRange(AtOffset(p,box.Index),AtOffset(p,box.Index+box.Length));
+                if(span.Text!=box.Value)continue;
+                span.Text="";
+                InlineUIContainer item;
+                if(box.Index==0) {
+                    item=NewTask(box.Value.StartsWith("☑"));
+                    if(p.Inlines.FirstInline==null)p.Inlines.Add(item);
+                    else p.Inlines.InsertBefore(p.Inlines.FirstInline,item);
+                    TaskIndent(p);
+                } else {
+                    var pos=span.Start;
+                    item=new InlineUIContainer(new ContentControl {Tag=box.Value.Substring(0,1)+" ",Focusable=false,IsTabStop=false},pos);
+                    item.BaselineAlignment=BaselineAlignment.Center;
+                }
+                WireTask((ContentControl)item.Child,editor);
+            }
+        }
     }
     void ConvertTypedMarker(Paragraph p,string marker) {
         new TextRange(p.ContentStart,body.CaretPosition).Text = "";
@@ -98,30 +200,9 @@ partial class CornerNote {
         ActionItem(format,"Insert link     Ctrl+K",InsertLink);
         ActionItem(format,"Clear character formatting",delegate { body.Selection.ClearAllProperties(); body.Focus(); });
         body.AddHandler(Hyperlink.RequestNavigateEvent,new System.Windows.Navigation.RequestNavigateEventHandler(delegate(object s,System.Windows.Navigation.RequestNavigateEventArgs e) {
-            if (AllowedLink(e.Uri)) {
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri){UseShellExecute=true}); }
-                catch (System.ComponentModel.Win32Exception) { stamp.Text="Could not open link"; }
-            }
+            LaunchLink(e.Uri);
             e.Handled=true;
         }));
-        body.PreviewMouseLeftButtonDown += delegate(object sender,MouseButtonEventArgs e) {
-            if (body.IsReadOnly) return;
-            var point=e.GetPosition(body);
-            var hit = body.GetPositionFromPoint(point,true);
-            var line = hit == null ? null : hit.Paragraph;
-            if (line == null) return;
-            string marker = ItemPrefix(line);
-            if (marker.StartsWith("☐") || marker.StartsWith("☑")) {
-                var first=line.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
-                var box=first.GetCharacterRect(LogicalDirection.Forward);
-                box.Union(AfterCharacters(first,1).GetCharacterRect(LogicalDirection.Backward));
-                box.Inflate(4,2);
-                if(box.Contains(point)) {
-                    SetItem(line,marker.StartsWith("☐") ? "☑ " : "☐ ");
-                    e.Handled=true;
-                }
-            }
-        };
         body.PreviewKeyDown += WritingKey;
     }
     static bool AllowedLink(Uri uri) {
@@ -179,7 +260,7 @@ partial class CornerNote {
         var existing = body.Selection.Start.Parent as FrameworkContentElement;
         while(existing!=null && !(existing is Paragraph)) {
             var link = existing as Hyperlink;
-            if(link!=null){link.NavigateUri=address;return;}
+            if(link!=null){link.NavigateUri=address;PaintLink(link);return;}
             existing=existing.Parent as FrameworkContentElement;
         }
         if(body.Selection.IsEmpty) body.Selection.Text=address.AbsoluteUri;
@@ -188,6 +269,7 @@ partial class CornerNote {
         var pos=body.Selection.Start;
         body.Selection.Text="";
         var h=new Hyperlink(new Run(text),pos){NavigateUri=address};
+        PaintLink(h);
         body.CaretPosition=h.ElementEnd;
     }
     void Heading(int level) {
@@ -205,10 +287,7 @@ partial class CornerNote {
            e.Key!=Key.K && e.Key!=Key.OemOpenBrackets && e.Key!=Key.OemCloseBrackets)return;
         string prefix = ItemPrefix(p);
         if(e.Key==Key.Enter && mods==ModifierKeys.Control) {
-            int offset=new TextRange(p.ContentStart,body.CaretPosition).Text.Length;
-            var marker=prefix.StartsWith("☐")?"☑ ":"☐ ";
-            SetItem(p,marker);
-            body.CaretPosition=AtOffset(p,Math.Max(0,offset-prefix.Length)+marker.Length);
+            ToggleTask(p);
             e.Handled=true;return;
         }
         if ((e.Key==Key.Space || e.Key==Key.Enter) && mods==ModifierKeys.None && body.Selection.IsEmpty &&
@@ -237,7 +316,7 @@ partial class CornerNote {
         } else if (e.Key == Key.Enter && mods == ModifierKeys.None && prefix.Length != 0) {
             body.BeginChange();
             try {
-                if (ParagraphText(p).TrimEnd() == prefix.TrimEnd()) SetItem(p,"");
+                if (FirstTask(p)!=null ? ParagraphText(p).Length==1 : ParagraphText(p).TrimEnd()==prefix.TrimEnd()) SetItem(p,"");
                 else {
                     EditingCommands.EnterParagraphBreak.Execute(null,body);
                     var next = body.CaretPosition.Paragraph;
@@ -256,11 +335,11 @@ partial class CornerNote {
             if (p.Parent is ListItem) (outward ? EditingCommands.DecreaseIndentation : EditingCommands.IncreaseIndentation).Execute(null,body);
             else {
                 double indent = Math.Max(0,Math.Min(360,p.Margin.Left+(outward ? -24 : 24)));
-                if (indent==0 && prefix.Length!=0) SetItem(p,"");
+                if ((indent==0 || (outward && indent<26 && FirstTask(p)!=null)) && prefix.Length!=0) SetItem(p,"");
                 else p.Margin = new Thickness(indent,p.Margin.Top,p.Margin.Right,p.Margin.Bottom);
             }
         } else if(e.Key==Key.Back && body.Selection.IsEmpty && prefix.Length!=0 &&
-                  new TextRange(p.ContentStart,body.CaretPosition).Text==prefix) SetItem(p,"");
+                  new TextRange(p.ContentStart,body.CaretPosition).Text==(FirstTask(p)==null?prefix:" ")) SetItem(p,"");
         else return;
         e.Handled=true;
     }

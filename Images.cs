@@ -28,7 +28,8 @@ partial class CornerNote {
             foreach(var p in Paragraphs(body.Document))
                 foreach(var item in p.Inlines.OfType<InlineUIContainer>()) {
                     var host=item.Child as ContentControl;
-                    if(host!=null)RebuildPhoto(host);
+                    if(IsTask(host))WireTask(host,body);
+                    else if(host!=null)RebuildPhoto(host);
                 }
         };
         Part<Button>("addImage").Click+=delegate {PickPhotos();};
@@ -96,10 +97,16 @@ partial class CornerNote {
     }
     bool PasteData(IDataObject data,bool plain) {
         if(data==null || body.IsReadOnly)return false;
-        if(plain) {
+        if(plain || (body.IsKeyboardFocused && data.GetDataPresent(DataFormats.UnicodeText) &&
+                !data.GetDataPresent(MixedFormat,false) && TaskMarkers.IsMatch((string)data.GetData(DataFormats.UnicodeText)))) {
             if(data.GetDataPresent(DataFormats.UnicodeText)) {
-                body.Selection.Text=(string)data.GetData(DataFormats.UnicodeText);
-                body.CaretPosition=body.Selection.End;
+                var pasted=(string)data.GetData(DataFormats.UnicodeText);
+                body.BeginChange();
+                try {
+                    body.Selection.Text=pasted;
+                    body.CaretPosition=body.Selection.End;
+                    if(TaskMarkers.IsMatch(pasted))ExpandTasks(body.Document,body);
+                } finally {body.EndChange();}
             }
             return true;
         }
@@ -123,16 +130,8 @@ partial class CornerNote {
             var bitmap=data.GetData(DataFormats.Bitmap) as BitmapSource;
             if(bitmap!=null){InsertPhotos(new[]{StorePhoto(bitmap)});return true;}
         }
-        if(body.IsKeyboardFocused && !body.Selection.IsEmpty && SelectedPhoto(body)==null &&
-           body.Selection.Start.Paragraph==body.Selection.End.Paragraph &&
-           data.GetDataPresent(DataFormats.UnicodeText)) {
-            Uri address;
-            var value=(string)data.GetData(DataFormats.UnicodeText);
-            if(Uri.TryCreate(value.Trim(),UriKind.Absolute,out address) && AllowedLink(address)) {
-                ApplyLink(address);
-                return true;
-            }
-        }
+        if(body.IsKeyboardFocused && data.GetDataPresent(DataFormats.UnicodeText))
+            return PasteUrl(data.GetData(DataFormats.UnicodeText) as string);
         return false;
     }
 

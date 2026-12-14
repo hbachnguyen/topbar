@@ -21,7 +21,12 @@ public class NoteRow : INotifyPropertyChanged {
     }
     public string FilePath { get; set; }
     public string Title { get; set; }
-    public string Preview { get; set; }
+    string preview;
+    internal bool OutsideSearch;
+    public string Preview {
+        get { return OutsideSearch ? "Editing  ·  Outside search" : preview; }
+        set { preview = value; }
+    }
     public DateTime Modified { get; set; }
     public bool Pinned { get; set; }
     public bool PinAtTop { get { return Pinned && !Deleted; } }
@@ -57,11 +62,21 @@ partial class CornerNote {
         notes.ItemsSource = view;
         notes.SelectedIndex = 0;
         SelectResult();
-        search.TextChanged += delegate { if (Flush()) RefreshResults(); };
+        search.TextChanged += delegate {
+            if (!Flush()) return;
+            KeepInSearch(null);
+            RefreshResults();
+        };
         notes.SelectionChanged += delegate {
             var next = notes.SelectedItem as NoteRow;
             if (loading || next == null || next == current) return;
-            if (Flush()) LoadNote(next);
+            if (Flush()) {
+                LoadNote(next);
+                if (editingOutsideSearch != null) {
+                    KeepInSearch(null);
+                    RefreshResults();
+                }
+            }
             else { loading = true; notes.SelectedItem = current; loading = false; }
         };
         Part<Button>("compose").Click += delegate { NewNote(); };
@@ -73,13 +88,20 @@ partial class CornerNote {
         if (!File.Exists(file)) return row;
         using (var reader = File.OpenText(file)) {
             string name = reader.ReadLine();
-            if (!string.IsNullOrWhiteSpace(name)) row.Title = name;
             row.Modified = File.GetLastWriteTime(file);
             row.Content = reader.ReadToEnd();
             row.Pinned = File.Exists(file+".pinned"); row.Deleted = File.Exists(file+".deleted");
-            row.Preview = Preview(row);
+            DescribeSidebar(row,name);
         }
         return row;
+    }
+    // The title TextBox is reused across notes, unlike the body document.
+    // Replace its value without keeping the previous note in Undo or Redo.
+    void LoadTitle(string value) {
+        bool undoEnabled = title.IsUndoEnabled;
+        title.IsUndoEnabled = false;
+        try { title.Text = value; }
+        finally { title.IsUndoEnabled = undoEnabled; }
     }
     void LoadNote(NoteRow row) {
         string name = "", content = "";
@@ -89,8 +111,9 @@ partial class CornerNote {
         loading = true;
         try {
             BeginVisit(); save.Stop(); current = row; path = row.FilePath;
-            title.Text = name; LoadBody(content); title.IsReadOnly = body.IsReadOnly = row.Deleted; dirty = false; saveBlocked = false;
+            LoadTitle(name); title.IsReadOnly = body.IsReadOnly = row.Deleted; LoadBody(content); dirty = false; saveBlocked = false;
             SetStamp(row.Modified); UpdateHints();
+            if(body.IsVisible)SoftReveal(body,.94);
         } finally { loading = false; }
     }
     void NewNote() {
@@ -103,8 +126,10 @@ partial class CornerNote {
     void UpdateCurrentRow(string content) {
         string oldSection=current.Section; DateTime oldTime=current.Modified;
         current.Modified = DateTime.Now;
-        current.Title = string.IsNullOrWhiteSpace(title.Text) ? "New Note" : title.Text;
-        current.Content = content; current.Preview = Preview(current);
+        current.Content = content;
+        DescribeSidebar(current,title.Text);
+        // Autosave must not evict the note that still owns the caret.
+        KeepInSearch(!trash && !MatchesQuery(current) ? current : null);
         current.NotifyPreviewChanged();
         if(view.Count>0 && view.GetItemAt(0)==current && current.Modified>=oldTime && current.Section==oldSection && Matches(current)) return;
         loading = true;

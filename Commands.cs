@@ -92,6 +92,7 @@ partial class CornerNote {
         if(rect.IsEmpty){CloseCommands();return;}
         var point=body.TranslatePoint(rect.BottomLeft,surface);
         palette.Margin=new Thickness(0);
+        if(!palette.IsVisible)SoftReveal(palette,.93);
         palette.Visibility=Visibility.Visible;
         palette.Measure(surface.RenderSize);
         var size=palette.DesiredSize;
@@ -114,6 +115,10 @@ partial class CornerNote {
     }
     bool HandleEditorKey(KeyEventArgs e) {
         var mods=Keyboard.Modifiers;
+        if(cardLink!=null) {
+            CloseLink();
+            if(e.Key==Key.Escape)return e.Handled=true;
+        }
         if(previewOwner!=null) {
             if(e.Key==Key.Escape || e.Key==Key.Space)ClosePhoto();
             else if(e.Key==Key.C && mods==ModifierKeys.Control)CopyBitmap((System.Windows.Media.Imaging.BitmapSource)Part<Image>("fullPhoto").Source);

@@ -92,7 +92,7 @@ partial class CornerNote {
                 var child=pos.GetAdjacentElement(LogicalDirection.Forward);
                 if(child is Image)legacyImages=true;
                 var host = child as ContentControl;
-                if (host!=null && host.Tag is string && PhotoRef.IsMatch((string)host.Tag)) slots.Add(Tuple.Create(index,new TextRange(start,pos).Text.Length,(string)host.Tag));
+                if (host!=null && host.Tag is string && (IsTask(host) || PhotoRef.IsMatch((string)host.Tag))) slots.Add(Tuple.Create(index,new TextRange(start,pos).Text.Length,(string)host.Tag));
             }
             index++;
         }
@@ -126,7 +126,9 @@ partial class CornerNote {
                 int count=pos.GetTextRunLength(LogicalDirection.Forward);
                 if(offset<=count)return pos.GetPositionAtOffset(Math.Max(0,offset));
                 offset-=count;
-            } else if(kind==TextPointerContext.EmbeddedElement) offset--;
+            } else if(kind==TextPointerContext.EmbeddedElement) {
+                if(--offset==0 && pos.Parent is InlineUIContainer)return ((InlineUIContainer)pos.Parent).ElementEnd;
+            }
             else if(kind==TextPointerContext.ElementStart && pos.GetAdjacentElement(LogicalDirection.Forward) is LineBreak)
                 offset-=2;
         }
@@ -140,8 +142,14 @@ partial class CornerNote {
             if(pos.GetPointerContext(LogicalDirection.Forward)!=TextPointerContext.ElementStart)continue;
             var element=pos.GetAdjacentElement(LogicalDirection.Forward) as TextElement;
             if(element==null)continue;
+            var hyperlink=element as Hyperlink;
+            if(hyperlink!=null && AllowedLink(hyperlink.NavigateUri)) {
+                PaintLink(hyperlink);
+                continue;
+            }
             var brush=element.ReadLocalValue(TextElement.ForegroundProperty) as SolidColorBrush;
             if(brush==null)continue;
+            if(LinkAt(element.ContentStart)!=null) { element.ClearValue(TextElement.ForegroundProperty);continue; }
             Color color=brush.Color;
             if(color==Color.FromRgb(242,240,243) || color==Color.FromRgb(41,40,43) || color==Colors.Black || color==Colors.White)
                 element.ClearValue(TextElement.ForegroundProperty);
@@ -150,6 +158,7 @@ partial class CornerNote {
 
     void ExpandPhotos(FlowDocument doc, RichTextBox editor) {
         RestoreInk(doc);
+        ExpandTasks(doc,editor);
         if (!PlainText(doc).Contains("![[cn-")) return;
         var cache=new Dictionary<string,BitmapSource>();
         foreach(var p in Paragraphs(doc).ToArray()) {

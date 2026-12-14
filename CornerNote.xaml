@@ -5,6 +5,42 @@
         WindowStartupLocation="Manual" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True">
   <Window.Resources>
+    <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{DynamicResource LinkInk}"/></Style>
+    <ControlTemplate x:Key="taskTemplate" TargetType="ContentControl">
+      <CheckBox x:Name="taskButton" Width="26" Height="25" Cursor="Hand" Focusable="False"
+                IsTabStop="False" Background="Transparent" ToolTip="Toggle task (Ctrl+Enter)">
+        <CheckBox.Template>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent" SnapsToDevicePixels="False" UseLayoutRounding="False">
+              <Grid Width="17" Height="17" HorizontalAlignment="Left" Margin="1,0,0,0">
+                <Ellipse x:Name="ring" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+                <Path x:Name="tick" Data="M4.1,8.6 L7.1,11.7 13,5.4" Stroke="#3A2B07"
+                      StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" Visibility="Hidden"/>
+              </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ring" Property="Stroke" Value="#E4AA24"/>
+                <Setter TargetName="ring" Property="Fill" Value="#29F5BC31"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="ring" Property="Stroke" Value="#F6BD33"/>
+                <Setter TargetName="ring" Property="Fill" Value="#F6BD33"/>
+                <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                <Setter TargetName="ring" Property="Fill" Value="#FFCE55"/>
+              </MultiTrigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ring" Property="Opacity" Value="0.68"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </CheckBox.Template>
+      </CheckBox>
+    </ControlTemplate>
+
         <ControlTemplate x:Key="photoTemplate" TargetType="ContentControl">
           <Grid x:Name="imageFrame" Background="Transparent" Margin="0,5"/>
         </ControlTemplate>
@@ -37,7 +73,7 @@
     <Style x:Key="actionRow" TargetType="MenuItem">
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
-        <Grid><Border x:Name="highlight" CornerRadius="5" Background="Transparent" Padding="11,7">
+        <Grid><Border x:Name="softHover" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="5" IsHitTestVisible="False"/><Border x:Name="highlight" CornerRadius="5" Background="Transparent" Padding="11,7">
           <Grid MinWidth="185"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
           <TextBlock Grid.Column="1" x:Name="trailing" Margin="16,0,0,0" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Muted}"/>
@@ -48,7 +84,7 @@
         </Grid>
         <ControlTemplate.Triggers>
         <Trigger Property="HasItems" Value="True"><Setter TargetName="trailing" Property="Text" Value="›"/></Trigger>
-        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="highlight" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+        <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsHighlighted" Value="True"/><Condition Property="IsMouseOver" Value="False"/></MultiTrigger.Conditions><Setter TargetName="highlight" Property="Background" Value="{DynamicResource Hover}"/></MultiTrigger>
         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="highlight" Property="Opacity" Value=".45"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -61,12 +97,11 @@
       <Setter Property="Height" Value="27"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="surface" CornerRadius="6" Background="{TemplateBinding Background}">
+          <Grid Background="Transparent">
+            <Border CornerRadius="6" Background="{TemplateBinding Background}"/>
+            <Border x:Name="softHover" CornerRadius="6" Opacity="0" Background="{DynamicResource Hover}" IsHitTestVisible="False"/>
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-          </ControlTemplate.Triggers>
+          </Grid>
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
@@ -89,7 +124,7 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></ControlTemplate></Setter.Value></Setter>
     </Style>
       <Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="4"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="row" Padding="{TemplateBinding Padding}" CornerRadius="6" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource RowSelection}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Grid><Border x:Name="softHover" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="6" IsHitTestVisible="False"/><Border x:Name="row" Padding="{TemplateBinding Padding}" CornerRadius="6" Background="Transparent"><ContentPresenter/></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource RowSelection}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
   <Grid><Grid x:Name="motionHost" Margin="5"><Grid x:Name="noteSurface">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="250"/></Grid.ColumnDefinitions>
     <Border x:Name="sidebar" Width="252" ClipToBounds="True" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
@@ -136,7 +171,7 @@
       <Border x:Name="header" CornerRadius="0,9,0,0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
           <Button x:Name="expandSide" Visibility="Collapsed" ToolTip="Show sidebar" AutomationProperties.Name="Show sidebar"><Path Data="M2,2 H19 Q21,2 21,4 V15 Q21,17 19,17 H2 Q1,17 1,15 V4 Q1,2 2,2 Z M8,2 V17 M3,6 H6 M3,9 H6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Width="20" Height="15" Stretch="Uniform"/></Button><Button x:Name="typeSize" Content="Aa" FontSize="16" ToolTip="Text size" AutomationProperties.Name="Text size"/>
-            <Button x:Name="check" ToolTip="Toggle checklist item" AutomationProperties.Name="Toggle checklist item"><Path Data="M1,4 L3,6 6,2 M9,4 H18 M1,12 A2,2 0 1 1 5,12 A2,2 0 1 1 1,12 M9,12 H18" Stroke="{DynamicResource Ink}" StrokeThickness="1.3"/></Button>
+            <Button x:Name="check" ToolTip="Toggle checklist item (Ctrl+Enter)" AutomationProperties.Name="Toggle checklist item"><Path Data="M1,4 L3,6 6,2 M9,4 H18 M1,12 A2,2 0 1 1 5,12 A2,2 0 1 1 1,12 M9,12 H18" Stroke="{DynamicResource Ink}" StrokeThickness="1.3"/></Button>
             <Button x:Name="addImage" ToolTip="Insert images (Ctrl+Shift+A)" AutomationProperties.Name="Insert images"><Path Data="M3,2 H17 Q19,2 19,4 V15 Q19,17 17,17 H3 Q1,17 1,15 V4 Q1,2 3,2 Z M1,14 L6,9 10,13 14,8 19,13 M7,6 A1,1 0 1 1 5,6 A1,1 0 1 1 7,6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round"/></Button>
             <Button x:Name="pin" AutomationProperties.Name="Toggle keep on top"><Path x:Name="pinIcon" Data="M5,2 H13 L11.8,5 V9 L14,11 V12 H4 V11 L6.2,9 V5 Z M9,12 V17" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round" Stretch="Uniform" Height="15"/></Button>
             <Button x:Name="more" Content="···" FontWeight="Bold" FontSize="18" ToolTip="More options" AutomationProperties.Name="More options"/>
@@ -171,6 +206,22 @@
  <TextBlock Text="Versions" DockPanel.Dock="Top" Margin="5,0,0,10" FontWeight="SemiBold"/>
  <ListBox x:Name="revisionList" AutomationProperties.Name="Saved versions" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
  </Grid><Button x:Name="historyBack" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="5,0,0,5" ToolTip="Back to note" AutomationProperties.Name="Back to note"><Path Width="14" Height="12" Stretch="Uniform" Data="M 14,8 H 2 M 7,3 L 2,8 L 7,13" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Button></Grid></Border>
+<Border x:Name="linkPanel" Grid.ColumnSpan="2" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Left"
+    CornerRadius="9" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Chrome}" Padding="4">
+  <StackPanel Orientation="Horizontal">
+    <Button x:Name="visitLink" Width="Auto" MaxWidth="190" AutomationProperties.Name="Open link" Focusable="False">
+      <StackPanel Orientation="Horizontal" Margin="8,0">
+        <Path Data="M1,10 L10,1 M3,1 H10 V8" Stroke="{DynamicResource Ink}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,7,0"/>
+        <TextBlock x:Name="linkDomain" FontSize="12" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Button>
+    <Button x:Name="copyLink" ToolTip="Copy link" AutomationProperties.Name="Copy link" Focusable="False">
+      <Path Data="M6,5 H13 Q15,5 15,7 V15 Q15,17 13,17 H6 Q4,17 4,15 V7 Q4,5 6,5 Z M1,12 V4 Q1,1 4,1 H10" Stroke="{DynamicResource Ink}" StrokeThickness="1.2" Stretch="Uniform" Height="14" StrokeLineJoin="Round"/>
+    </Button>
+    <Border Width="1" Height="15" Background="{DynamicResource Edge}" Margin="4,0"/>
+    <Button x:Name="linkLabel" FontSize="12" FontWeight="SemiBold" Width="84" Foreground="{DynamicResource LinkInk}" Focusable="False"/>
+  </StackPanel>
+</Border>
 <Border x:Name="photoViewer" KeyboardNavigation.TabNavigation="Cycle" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10">
   <DockPanel Margin="12">
     <Grid DockPanel.Dock="Top" Margin="0,0,0,10">

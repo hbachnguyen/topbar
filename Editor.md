@@ -26,6 +26,12 @@ Start an empty paragraph with `/`. Type to filter, use ↑ or ↓ to move and En
 | Paste clean text | Ctrl+Shift+V |
 | Make a link | Select words in one paragraph and paste an HTTP, HTTPS or mailto address over them, or use Ctrl+K |
 
+## Page titles and links
+
+Paste a single web address into the note body. It becomes clickable immediately. CornerNote requests the public page in the background to read its title. Click the link to see the destination, open it, copy the original address or choose **Show URL**. Click the raw address and choose **Use title** to look it up again. Ctrl+click opens the destination directly. Pasting over selected words keeps those words as the label.
+
+The destination site receives a request for the pasted address, including the path and query. The lookup uses no browser cookies or account credentials. CornerNote skips local addresses, unusual ports and some sensitive URL patterns. **Use Ctrl+Shift+V for private links** to paste plain text without a lookup. Unavailable titles leave the URL visible. Reopening a note does not automatically request saved links.
+
 ## What shaped the design
 
 - **Apple Notes** keeps image inspection separate from writing. The [attachment menu screenshots](https://appleinsider.com/inside/macos-sonoma/tips/how-to-view-apple-notes-attachments-in-small-view-in-macos-sonoma), [MacMost walkthrough guide](https://macmost.com/15-mac-notes-tips.html) and [discussion about unpredictable sizes](https://www.reddit.com/r/AppleNotesGang/comments/1htgj8e/) informed a bounded default width and temporary preview. [Apple's attachment guide](https://support.apple.com/guide/notes/add-photos-pdfs-and-more-not95edd2813/mac) covers drag and multi-file insertion.
