@@ -38,12 +38,13 @@ partial class CornerNote {
             }
             if (doc.Blocks.Count == 0 || content.EndsWith("\n")) doc.Blocks.Add(new Paragraph());
         }
+        ExpandPhotos(doc,body);
         body.Document = doc;
     }
-    void StoreFormatting() {
+    void StoreFormatting(FlowDocument stored) {
         string dest = path+".rtf", temp = dest+".tmp";
         using (var stream = File.Create(temp))
-            new TextRange(body.Document.ContentStart,body.Document.ContentEnd).Save(stream,DataFormats.Rtf);
+            new TextRange(stored.ContentStart,stored.ContentEnd).Save(stream,DataFormats.Rtf);
         if (File.Exists(dest)) File.Replace(temp,dest,null);
         else File.Move(temp,dest);
     }
@@ -82,13 +83,13 @@ partial class CornerNote {
     }
     static string Preview(NoteRow row) {
         using (var reader = new StringReader(row.Content))
-            return row.Modified.ToShortTimeString()+"   "+(reader.ReadLine() ?? "");
+            return row.Modified.ToShortTimeString()+"   "+PhotoRef.Replace(reader.ReadLine() ?? "","Image");
     }
     bool Matches(object item) {
         var row = (NoteRow)item;
         string query = search.Text.Trim();
         return row.Deleted == trash && (row.Title.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
-            row.Content.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0);
+            PhotoRef.Replace(row.Content,"Image").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0);
     }
     void SelectResult() {
         var next = notes.SelectedItem as NoteRow;

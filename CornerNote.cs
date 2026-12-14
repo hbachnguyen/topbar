@@ -120,6 +120,8 @@ partial class CornerNote {
         TrackOutsideClicks();
         SetupFormatting();
         SetupHistory();
+        SetupImages();
+        SetupCommands();
         Part<Button>("history").Click += delegate { ShowHistory(); };
         var menu = new ContextMenu();
         SetupNoteMenu(menu);
@@ -130,6 +132,7 @@ partial class CornerNote {
         more.Click += delegate { ShowMenu(menu,more); };
         EnableSurfaceDrag();
         window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+            if (HandleEditorKey(e)) return;
             if (expanded && e.Key==Key.Escape) { e.Handled=true; HideNote(); return; }
             if (Part<Border>("historyLayer").IsVisible) { if(e.Key==Key.Escape){e.Handled=true; CloseHistory();} return; }
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Sidebar(true); search.Focus(); search.SelectAll(); }
@@ -224,7 +227,10 @@ partial class CornerNote {
     void SetStamp(DateTime time) { stamp.Text = time.ToString("MMMM d, yyyy") + "  ·  " + time.ToShortTimeString(); }
     void UpdateHints() {
         Part<TextBlock>("titleHint").Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-        Part<TextBlock>("bodyHint").Visibility = BodyText.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+        var first=body.Document.Blocks.FirstBlock as System.Windows.Documents.Paragraph;
+        bool empty=body.Document.Blocks.FirstBlock==null ||
+            (first!=null && first.NextBlock==null && ParagraphText(first).Length==0);
+        Part<TextBlock>("bodyHint").Visibility = empty ? Visibility.Visible : Visibility.Hidden;
     }
     void Changed(object sender, TextChangedEventArgs e) {
         if (loading) return;
@@ -236,12 +242,13 @@ partial class CornerNote {
         string temp = path + ".tmp";
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string content=BodyText;
+            var stored=ForStorage(body.Document);
+            string content=PlainText(stored);
             File.WriteAllText(temp,title.Text + Environment.NewLine + content,new UTF8Encoding(false));
-            StoreFormatting();
+            StoreFormatting(stored);
             if (File.Exists(path)) File.Replace(temp,path,null);
             else File.Move(temp,path);
-            if(revisionPending) SaveRevision();
+            if(revisionPending) SaveRevision(stored);
             dirty = false;
             SetStamp(DateTime.Now);
             UpdateCurrentRow(content);
@@ -359,9 +366,11 @@ partial class CornerNote {
         window.Topmost=previousTopmost; StylePin();
     }
     void HideNote() {
+        if (pickingImage) return;
+        CloseCommands();
+        ClosePhoto();
         if(Part<Border>("historyLayer").IsVisible) CloseHistory();
         if (motionClosing || !window.IsVisible || !Flush()) return;
         AnimateWindow(false,Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle));
     }
 }
-

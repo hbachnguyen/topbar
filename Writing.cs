@@ -138,15 +138,15 @@ partial class CornerNote {
         string label=match.Groups["label"].Value, mark=match.Groups["mark"].Value;
         body.BeginChange();
         try {
-            var start=AfterCharacters(p.ContentStart,match.Index);
+            var start=AtOffset(p,match.Index);
             new TextRange(start,body.CaretPosition).Text=label+(space?" ":"");
-            var range=new TextRange(AfterCharacters(p.ContentStart,match.Index),AfterCharacters(p.ContentStart,match.Index+label.Length));
+            var range=new TextRange(AtOffset(p,match.Index),AtOffset(p,match.Index+label.Length));
             if(mark=="**" || mark=="__")range.ApplyPropertyValue(TextElement.FontWeightProperty,FontWeights.Bold);
             else if(mark=="*" || mark=="_")range.ApplyPropertyValue(TextElement.FontStyleProperty,FontStyles.Italic);
             else if(mark=="~~")range.ApplyPropertyValue(Inline.TextDecorationsProperty,TextDecorations.Strikethrough);
             else if(mark=="==")range.ApplyPropertyValue(TextElement.BackgroundProperty,lightTheme==true?Brushes.Khaki:Brushes.DarkGoldenrod);
             else range.ApplyPropertyValue(TextElement.FontFamilyProperty,new FontFamily("Consolas"));
-            body.CaretPosition=AfterCharacters(p.ContentStart,match.Index+label.Length+(space?1:0));
+            body.CaretPosition=AtOffset(p,match.Index+label.Length+(space?1:0));
         } finally { body.EndChange(); }
         return true;
     }
@@ -171,6 +171,9 @@ partial class CornerNote {
         dialog.PreviewKeyDown += delegate(object s,KeyEventArgs e){if(e.Key==Key.Escape)dialog.DialogResult=false;};
         if(dialog.ShowDialog()!=true) return;
         body.Focus();
+        ApplyLink(address);
+    }
+    void ApplyLink(Uri address) {
         // A hyperlink is inline and cannot span paragraph boundaries.
         if(body.Selection.Start.Paragraph!=body.Selection.End.Paragraph) {stamp.Text="Select text within one paragraph";return;}
         var existing = body.Selection.Start.Parent as FrameworkContentElement;
@@ -187,12 +190,27 @@ partial class CornerNote {
         var h=new Hyperlink(new Run(text),pos){NavigateUri=address};
         body.CaretPosition=h.ElementEnd;
     }
+    void Heading(int level) {
+        StyleParagraph(new double[]{15,26,21,17}[level],level==0?FontWeights.Normal:FontWeights.Bold,"Segoe UI",false);
+    }
     void WritingKey(object sender,KeyEventArgs e) {
         if (body.IsReadOnly) return;
         var p = body.CaretPosition.Paragraph;
         if (p == null) return;
         var mods = Keyboard.Modifiers;
+        if (mods==(ModifierKeys.Control|ModifierKeys.Shift) && e.Key>=Key.D0 && e.Key<=Key.D3) {
+            Heading(e.Key-Key.D0); e.Handled=true; return;
+        }
+        if(e.Key!=Key.Enter && e.Key!=Key.Space && e.Key!=Key.Back && e.Key!=Key.Tab &&
+           e.Key!=Key.K && e.Key!=Key.OemOpenBrackets && e.Key!=Key.OemCloseBrackets)return;
         string prefix = ItemPrefix(p);
+        if(e.Key==Key.Enter && mods==ModifierKeys.Control) {
+            int offset=new TextRange(p.ContentStart,body.CaretPosition).Text.Length;
+            var marker=prefix.StartsWith("☐")?"☑ ":"☐ ";
+            SetItem(p,marker);
+            body.CaretPosition=AtOffset(p,Math.Max(0,offset-prefix.Length)+marker.Length);
+            e.Handled=true;return;
+        }
         if ((e.Key==Key.Space || e.Key==Key.Enter) && mods==ModifierKeys.None && body.Selection.IsEmpty &&
             FinishInline(p,e.Key==Key.Space) && e.Key==Key.Space) {e.Handled=true;return;}
         if(e.Key==Key.K && mods==ModifierKeys.Control) InsertLink();
@@ -226,6 +244,12 @@ partial class CornerNote {
                     if(next!=null) SetItem(next,prefix=="– " ? prefix : "☐ ");
                 }
             } finally { body.EndChange(); }
+        } else if(e.Key==Key.Enter && mods==ModifierKeys.None && body.Selection.IsEmpty &&
+                  !(p.Parent is ListItem) && p.FontSize>15 && p.FontWeight==FontWeights.Bold &&
+                  new TextRange(body.CaretPosition,p.ContentEnd).Text.Length==0) {
+            body.BeginChange();
+            try {EditingCommands.EnterParagraphBreak.Execute(null,body); Heading(0);}
+            finally {body.EndChange();}
         } else if ((e.Key==Key.Tab && (mods==ModifierKeys.None || mods==ModifierKeys.Shift) ||
                    (e.Key==Key.OemOpenBrackets || e.Key==Key.OemCloseBrackets) && mods==ModifierKeys.Control)) {
             bool outward = mods==ModifierKeys.Shift || e.Key==Key.OemOpenBrackets;

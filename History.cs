@@ -15,14 +15,14 @@ partial class CornerNote {
         visit=openedTime.UtcDateTime.Ticks.ToString("D19")+"-"+Guid.NewGuid().ToString("N");
         revisionPending=false;
     }
-    void SaveRevision() {
+    void SaveRevision(FlowDocument stored) {
         string folder=path+".history";
         Directory.CreateDirectory(folder);
         string file=Path.Combine(folder,visit+".rev"), temp=file+".tmp";
         using(var writer=new BinaryWriter(File.Create(temp))) {
             writer.Write(openedTime.UtcDateTime.Ticks); writer.Write(editTime.UtcDateTime.Ticks);
             writer.Write(title.Text);
-            new TextRange(body.Document.ContentStart,body.Document.ContentEnd).Save(writer.BaseStream,DataFormats.Rtf);
+            new TextRange(stored.ContentStart,stored.ContentEnd).Save(writer.BaseStream,DataFormats.Rtf);
         }
         if(File.Exists(file)) File.Replace(temp,file,null); else File.Move(temp,file);
         revisionPending=false;
@@ -36,12 +36,18 @@ partial class CornerNote {
         Part<Button>("restoreRevision").Click+=delegate {
             if(current==null || current.Deleted)return;
             var preview=Part<RichTextBox>("revisionBody");
+            var doc=new FlowDocument {PagePadding=new Thickness(0)};
+            try {
+                var stored=ForStorage(preview.Document);
+                using(var data=new MemoryStream()) {
+                    new TextRange(stored.ContentStart,stored.ContentEnd).Save(data,DataFormats.Rtf);
+                    data.Position=0;
+                    new TextRange(doc.ContentStart,doc.ContentEnd).Load(data,DataFormats.Rtf);
+                }
+                ExpandPhotos(doc,body);
+            } catch(IOException) { Part<Button>("restoreRevision").Content="Restore failed"; return; }
             BeginVisit();
-            using(var data=new MemoryStream()) {
-                new TextRange(preview.Document.ContentStart,preview.Document.ContentEnd).Save(data,DataFormats.Rtf);
-                data.Position=0;
-                new TextRange(body.Document.ContentStart,body.Document.ContentEnd).Load(data,DataFormats.Rtf);
-            }
+            body.Document=doc;
             title.Text=Part<TextBlock>("revisionTitle").Text;
             dirty=revisionPending=true;editTime=DateTimeOffset.Now;
             if(Flush())CloseHistory();
@@ -71,7 +77,7 @@ partial class CornerNote {
         }
         layer.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
     }
-    void CloseHistory() {HistoryVisible(false);body.Focus();}
+    void CloseHistory() {HistoryVisible(false);Part<RichTextBox>("revisionBody").Document=new FlowDocument();body.Focus();}
     void PreviewRevision() {
         var item=Part<ListBox>("revisionList").SelectedItem as ListBoxItem;
         var restore=Part<Button>("restoreRevision");restore.Visibility=Visibility.Collapsed;
@@ -87,6 +93,7 @@ partial class CornerNote {
                     new TextRange(doc.ContentStart,doc.ContentEnd).Load(payload,DataFormats.Rtf);
                 }
                 Part<TextBlock>("revisionTitle").Text=heading;
+                ExpandPhotos(doc,Part<RichTextBox>("revisionBody"));
                 Part<RichTextBox>("revisionBody").Document=doc;
                 if(!current.Deleted && Part<ListBox>("revisionList").SelectedIndex>0)restore.Visibility=Visibility.Visible;
             }

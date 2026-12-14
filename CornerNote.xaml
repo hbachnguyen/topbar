@@ -5,6 +5,14 @@
         WindowStartupLocation="Manual" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True">
   <Window.Resources>
+        <ControlTemplate x:Key="photoTemplate" TargetType="ContentControl">
+          <Grid x:Name="imageFrame" Background="Transparent" Margin="0,5"/>
+        </ControlTemplate>
+        <ControlTemplate x:Key="imageGrip" TargetType="Thumb">
+          <Border CornerRadius="7" Margin="2" Background="#BB202024" BorderBrush="#66FFFFFF" BorderThickness="1">
+            <Path Data="M3,9 L9,3 M7,10 L10,7" Stroke="White" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Width="9" Height="9" Stretch="Uniform"/>
+          </Border>
+        </ControlTemplate>
         <ControlTemplate x:Key="verticalScrollTemplate" TargetType="ScrollBar">
         <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
           <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
@@ -129,6 +137,7 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
           <Button x:Name="expandSide" Visibility="Collapsed" ToolTip="Show sidebar" AutomationProperties.Name="Show sidebar"><Path Data="M2,2 H19 Q21,2 21,4 V15 Q21,17 19,17 H2 Q1,17 1,15 V4 Q1,2 2,2 Z M8,2 V17 M3,6 H6 M3,9 H6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Width="20" Height="15" Stretch="Uniform"/></Button><Button x:Name="typeSize" Content="Aa" FontSize="16" ToolTip="Text size" AutomationProperties.Name="Text size"/>
             <Button x:Name="check" ToolTip="Toggle checklist item" AutomationProperties.Name="Toggle checklist item"><Path Data="M1,4 L3,6 6,2 M9,4 H18 M1,12 A2,2 0 1 1 5,12 A2,2 0 1 1 1,12 M9,12 H18" Stroke="{DynamicResource Ink}" StrokeThickness="1.3"/></Button>
+            <Button x:Name="addImage" ToolTip="Insert images (Ctrl+Shift+A)" AutomationProperties.Name="Insert images"><Path Data="M3,2 H17 Q19,2 19,4 V15 Q19,17 17,17 H3 Q1,17 1,15 V4 Q1,2 3,2 Z M1,14 L6,9 10,13 14,8 19,13 M7,6 A1,1 0 1 1 5,6 A1,1 0 1 1 7,6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round"/></Button>
             <Button x:Name="pin" AutomationProperties.Name="Toggle keep on top"><Path x:Name="pinIcon" Data="M5,2 H13 L11.8,5 V9 L14,11 V12 H4 V11 L6.2,9 V5 Z M9,12 V17" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round" Stretch="Uniform" Height="15"/></Button>
             <Button x:Name="more" Content="···" FontWeight="Bold" FontSize="18" ToolTip="More options" AutomationProperties.Name="More options"/>
           
@@ -140,8 +149,8 @@
         <TextBox x:Name="titleBox" AutomationProperties.Name="Note title" FontSize="21" FontWeight="SemiBold" MaxLength="500"/>
       </Grid>
       <Grid Grid.Row="3" Margin="21,0,24,23">
-        <TextBlock x:Name="bodyHint" Text="Start writing…" FontSize="15" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
-        <RichTextBox x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" Background="Transparent" Foreground="{DynamicResource Ink}" SelectionBrush="#E7C55C" CaretBrush="#D9A22E" BorderThickness="0" Padding="0" VerticalScrollBarVisibility="Auto"><FlowDocument PagePadding="0"><FlowDocument.Resources><Style TargetType="Paragraph"><Setter Property="Margin" Value="0"/></Style></FlowDocument.Resources><Paragraph/></FlowDocument></RichTextBox>
+        <TextBlock x:Name="bodyHint" Text="Start writing or type / for commands…" FontSize="15" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+        <RichTextBox IsDocumentEnabled="True" x:Name="bodyBox" AutomationProperties.Name="Note text" FontSize="15" Background="Transparent" Foreground="{DynamicResource Ink}" SelectionBrush="#E7C55C" CaretBrush="#D9A22E" BorderThickness="0" Padding="0" VerticalScrollBarVisibility="Auto"><FlowDocument PagePadding="0"><FlowDocument.Resources><Style TargetType="Paragraph"><Setter Property="Margin" Value="0"/></Style></FlowDocument.Resources><Paragraph/></FlowDocument></RichTextBox>
       </Grid>
           </Grid>
   </Border>
@@ -157,8 +166,24 @@
  
  <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="250"/></Grid.ColumnDefinitions>
  <DockPanel x:Name="revisionPage" Margin="28,22,28,38"><TextBlock x:Name="revisionTitle" DockPanel.Dock="Top" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" TextWrapping="Wrap"/>
- <RichTextBox x:Name="revisionBody" IsReadOnly="True" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" VerticalScrollBarVisibility="Auto"/></DockPanel>
+ <RichTextBox IsDocumentEnabled="True" x:Name="revisionBody" IsReadOnly="True" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" VerticalScrollBarVisibility="Auto"/></DockPanel>
  <Border Grid.Column="1" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0"><DockPanel Margin="12,14">
  <TextBlock Text="Versions" DockPanel.Dock="Top" Margin="5,0,0,10" FontWeight="SemiBold"/>
  <ListBox x:Name="revisionList" AutomationProperties.Name="Saved versions" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
- </Grid><Button x:Name="historyBack" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="5,0,0,5" ToolTip="Back to note" AutomationProperties.Name="Back to note"><Path Width="14" Height="12" Stretch="Uniform" Data="M 14,8 H 2 M 7,3 L 2,8 L 7,13" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Button></Grid></Border></Grid></Grid></Grid></Window>
+ </Grid><Button x:Name="historyBack" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="5,0,0,5" ToolTip="Back to note" AutomationProperties.Name="Back to note"><Path Width="14" Height="12" Stretch="Uniform" Data="M 14,8 H 2 M 7,3 L 2,8 L 7,13" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Button></Grid></Border>
+<Border x:Name="photoViewer" KeyboardNavigation.TabNavigation="Cycle" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10">
+  <DockPanel Margin="12">
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Button x:Name="closePhoto" HorizontalAlignment="Left" Width="74" Content="‹  Back" ToolTip="Close preview (Esc)"/>
+      <TextBlock x:Name="photoSize" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="photoZoom" Width="60" Content="100%"/>
+        <Button x:Name="copyPhoto" Width="64" Content="Copy"/>
+      </StackPanel>
+    </Grid>
+    <ScrollViewer x:Name="photoScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" Focusable="False">
+      <Image x:Name="fullPhoto" Stretch="Uniform" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality"/>
+    </ScrollViewer>
+  </DockPanel>
+</Border>
+</Grid></Grid></Grid></Window>
