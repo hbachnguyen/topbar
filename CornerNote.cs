@@ -124,6 +124,8 @@ partial class CornerNote {
         SetupImages();
         SetupCommands();
         SetupLinks();
+        new CaretGlide(title);
+        new CaretGlide(body);
         Part<Button>("history").Click += delegate { ShowHistory(); };
         var menu = new ContextMenu();
         SetupNoteMenu(menu);
