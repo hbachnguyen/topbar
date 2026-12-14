@@ -127,7 +127,8 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Grid><Border x:Name="softHover" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="6" IsHitTestVisible="False"/><Border x:Name="row" Padding="{TemplateBinding Padding}" CornerRadius="6" Background="Transparent"><ContentPresenter/></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource RowSelection}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
   <Grid><Grid x:Name="motionHost" Margin="5"><Grid x:Name="noteSurface">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="250"/></Grid.ColumnDefinitions>
-    <Border x:Name="sidebar" Width="252" ClipToBounds="True" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
+    <Grid Grid.ColumnSpan="2" ClipToBounds="True">
+    <Border HorizontalAlignment="Left" x:Name="sidebar" Width="252" ClipToBounds="True" Background="{DynamicResource Glass}" CornerRadius="10,0,0,10" BorderBrush="{DynamicResource Edge}" BorderThickness="1,1,0,1">
       <DockPanel Width="250" HorizontalAlignment="Right">
         <Grid DockPanel.Dock="Top" Height="52" Margin="12,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <StackPanel x:Name="trafficLights" Orientation="Horizontal" Background="Transparent">
@@ -165,18 +166,20 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <Border Grid.Column="1" CornerRadius="0,10,10,0" BorderThickness="0,1,1,1" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Paper}">
+    <Border x:Name="editorPage" Margin="252,0,0,0" CornerRadius="0,10,10,0" BorderThickness="0,1,1,1" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Paper}">
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
       <Border x:Name="header" CornerRadius="0,9,0,0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <Button x:Name="expandSide" Visibility="Collapsed" ToolTip="Show sidebar" AutomationProperties.Name="Show sidebar"><Path Data="M2,2 H19 Q21,2 21,4 V15 Q21,17 19,17 H2 Q1,17 1,15 V4 Q1,2 2,2 Z M8,2 V17 M3,6 H6 M3,9 H6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Width="20" Height="15" Stretch="Uniform"/></Button><Button x:Name="typeSize" Content="Aa" FontSize="16" ToolTip="Text size" AutomationProperties.Name="Text size"/>
+        <Grid>
+          <Button x:Name="expandSide" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Show sidebar" AutomationProperties.Name="Show sidebar"><Path Data="M2,2 H19 Q21,2 21,4 V15 Q21,17 19,17 H2 Q1,17 1,15 V4 Q1,2 2,2 Z M8,2 V17 M3,6 H6 M3,9 H6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" Width="20" Height="15" Stretch="Uniform"/></Button>
+        <StackPanel x:Name="editorTools" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Button x:Name="typeSize" Content="Aa" FontSize="16" ToolTip="Text size" AutomationProperties.Name="Text size"/>
             <Button x:Name="check" ToolTip="Toggle checklist item (Ctrl+Enter)" AutomationProperties.Name="Toggle checklist item"><Path Data="M1,4 L3,6 6,2 M9,4 H18 M1,12 A2,2 0 1 1 5,12 A2,2 0 1 1 1,12 M9,12 H18" Stroke="{DynamicResource Ink}" StrokeThickness="1.3"/></Button>
             <Button x:Name="addImage" ToolTip="Insert images (Ctrl+Shift+A)" AutomationProperties.Name="Insert images"><Path Data="M3,2 H17 Q19,2 19,4 V15 Q19,17 17,17 H3 Q1,17 1,15 V4 Q1,2 3,2 Z M1,14 L6,9 10,13 14,8 19,13 M7,6 A1,1 0 1 1 5,6 A1,1 0 1 1 7,6" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round"/></Button>
             <Button x:Name="pin" AutomationProperties.Name="Toggle keep on top"><Path x:Name="pinIcon" Data="M5,2 H13 L11.8,5 V9 L14,11 V12 H4 V11 L6.2,9 V5 Z M9,12 V17" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeLineJoin="Round" Stretch="Uniform" Height="15"/></Button>
             <Button x:Name="more" Content="···" FontWeight="Bold" FontSize="18" ToolTip="More options" AutomationProperties.Name="More options"/>
           
-        </StackPanel>
+        </StackPanel></Grid>
       </Border>
       <TextBlock Grid.Row="1" x:Name="stamp" HorizontalAlignment="Center" Margin="10,8,10,6" FontSize="11" Foreground="{DynamicResource Muted}"/>
       <Grid Grid.Row="2" Margin="24,2,24,12">
@@ -189,6 +192,7 @@
       </Grid>
           </Grid>
   </Border>
+</Grid>
 <Button Grid.ColumnSpan="2" x:Name="history" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="32" Height="32" Margin="6,0,0,6" ToolTip="Version history" AutomationProperties.Name="Version history">
         <Path Data="M2,7 A7,7 0 1 1 2.8,13 M2,2.5 V7 H6.5 M9,5 V9 L12.5,11" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round" Width="16" Height="16" Stretch="Uniform"/>
       </Button>

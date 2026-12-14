@@ -1,3 +1,5 @@
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System;
 using System.Diagnostics;
 using System.Collections.ObjectModel;
@@ -137,19 +139,56 @@ partial class CornerNote {
         try { ((ListCollectionView)notes.ItemsSource).Refresh(); notes.SelectedItem = selected; } finally { loading = false; }
         if (notes.SelectedItem == null) SelectResult();
     }
+    readonly TranslateTransform slidePanel = new TranslateTransform();
+    readonly TranslateTransform slidePage = new TranslateTransform();
+    readonly TranslateTransform centerTools = new TranslateTransform();
+    readonly TranslateTransform centerStamp = new TranslateTransform();
+    bool sidebarShown = true;
+    int sidebarRun;
+
     void Sidebar(bool visible) {
+        if (visible == sidebarShown) return;
+        sidebarShown = visible;
+        int run = ++sidebarRun;
         var side = Part<Border>("sidebar");
-        double from = side.Width;
-        double to = visible ? 252 : 0;
-        side.BeginAnimation(FrameworkElement.WidthProperty,null);
-        side.Width = to;
-        if (SystemParameters.ClientAreaAnimation && Math.Abs(from-to) > 0.1) {
-            var slide = new System.Windows.Media.Animation.DoubleAnimation(from,to,TimeSpan.FromMilliseconds(160));
-            slide.EasingFunction = new System.Windows.Media.Animation.CubicEase {
-                EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
-            slide.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
-            side.BeginAnimation(FrameworkElement.WidthProperty,slide);
+        var page = Part<Border>("editorPage");
+        var toggle = Part<Button>("expandSide");
+        double width = side.Width;
+        double from = width + slidePanel.X;
+        double to = visible ? width : 0;
+        side.Visibility = Visibility.Visible;
+        side.RenderTransform = slidePanel;
+        page.RenderTransform = slidePage;
+        Part<StackPanel>("editorTools").RenderTransform = centerTools;
+        stamp.RenderTransform = centerStamp;
+        // Keep the document full width while sliding. Only reflow once per toggle.
+        page.Margin = new Thickness(0);
+        toggle.Visibility = Visibility.Visible;
+        toggle.IsHitTestVisible = !visible;
+        var time = TimeSpan.FromMilliseconds(235 * Math.Sqrt(Math.Abs(to-from)/width));
+        Action finish = delegate {
+            if (run != sidebarRun) return;
+            page.Margin = new Thickness(to,0,0,0);
+            foreach (var move in new[]{slidePage,centerTools,centerStamp,slidePanel})
+                move.BeginAnimation(TranslateTransform.XProperty,null);
+            slidePanel.X = to-width;
+            toggle.BeginAnimation(UIElement.OpacityProperty,null);
+            toggle.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+            side.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        };
+        if (!SystemParameters.ClientAreaAnimation || time.TotalMilliseconds < 16) {
+            finish(); return;
         }
-        Part<Button>("expandSide").Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        Func<double,double,DoubleAnimation> motion = (start,end) =>
+            new DoubleAnimation(start,end,time) {
+                EasingFunction = new SineEase { EasingMode=EasingMode.EaseInOut }
+            };
+        slidePage.BeginAnimation(TranslateTransform.XProperty,motion(from,to));
+        centerTools.BeginAnimation(TranslateTransform.XProperty,motion(-from/2,-to/2));
+        centerStamp.BeginAnimation(TranslateTransform.XProperty,motion(-from/2,-to/2));
+        toggle.BeginAnimation(UIElement.OpacityProperty,motion(1-from/width,1-to/width));
+        var slide = motion(from-width,to-width);
+        slide.Completed += delegate { finish(); };
+        slidePanel.BeginAnimation(TranslateTransform.XProperty,slide);
     }
 }
